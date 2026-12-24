@@ -1,0 +1,33 @@
+# Local prototype and visual comparisons
+/design/
+/Report/Frames/
+/Report/summer.png
+/Report/winter.png
+/Report/README.md
+
+# macOS and Xcode user state
+.DS_Store
+xcuserdata/
+*.xcuserstate
+
+# Build products and test results
+build/
+.build/
+DerivedData/
+*.xcarchive
+*.xcresult
+*.ipa
+*.dSYM
+*.dSYM.zip
+
+# Signing material and local configuration
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.p8
+*.cer
+*.pem
+*.key
+.env
+.env.*
+!.env.example

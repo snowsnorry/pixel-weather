@@ -1,0 +1,247 @@
+import Foundation
+
+struct Place: Codable, Equatable, Identifiable {
+  let name: String, latitude: Double, longitude: Double
+  var language: String?
+  var geonameID: Int?
+  var automatic = false
+  var region = ""
+  var id: String { "\(latitude),\(longitude)" }
+}
+struct Sample: Codable, Identifiable {
+  var time: Double, temperature: Double, code: Int, speed: Double, direction: Double,
+    precipitation: Double, cloud: Double, interval: Double
+  var id: Double { time }
+  var wind: Double { -speed * sin(direction * .pi / 180) }
+  func windLabel(locale: Locale) -> String {
+    if speed < 0.1 { return String(localized: "Calm") }
+    let arrow = Array("↓↙←↖↑↗→↘")[Int((wrap(direction, 360) / 45).rounded()) % 8]
+    let velocity = Measurement(value: speed, unit: UnitSpeed.metersPerSecond)
+    return "\(arrow) "
+      + velocity.formatted(
+        .measurement(
+          width: .abbreviated, usage: .wind,
+          numberFormatStyle: .number.precision(.fractionLength(0...1))
+        ).locale(locale))
+  }
+  var kind: Kind {
+    switch code {
+    case 95...: return .storm
+    case 71...77, 85, 86: return .snow
+    case 51...: return .rain
+    case 45, 48: return .fog
+    case 2...: return .cloud
+    default: return .clear
+    }
+  }
+  var wet: Bool { precipitation > 0 || [.rain, .snow, .storm].contains(kind) }
+  func blend(_ weight: Double, into w: inout Blend) {
+    let cover: Double? =
+      code == 1 ? min(0.3, cloud / 100) : code == 2 ? min(0.76, max(0.32, cloud / 100)) : nil
+    let intensity = 0.06 + 0.94 * sqrt(sat(precipitation * 1200 / max(1, interval)))
+    w.add(kind, weight: weight, cover: cover, wet: intensity)
+  }
+  func label(_ m: Moment) -> String {
+    switch code {
+    case 0:
+      if m.solar != nil {
+        return m.scene < 7.3
+          ? String(localized: "Dawn")
+          : m.scene > 19 ? String(localized: "Sunset") : String(localized: "Sunny")
+      }
+      return m.night
+        ? String(localized: "Clear night")
+        : m.scene > 12 ? String(localized: "Twilight") : String(localized: "Dawn")
+    case 1: return String(localized: "Mostly clear")
+    case 2: return String(localized: "Partly cloudy")
+    case 3: return String(localized: "Overcast")
+    case 45: return String(localized: "Fog")
+    case 48: return String(localized: "Freezing fog")
+    case 55: return String(localized: "Heavy drizzle")
+    case 51...54: return String(localized: "Drizzle")
+    case 56, 57: return String(localized: "Freezing drizzle")
+    case 61: return String(localized: "Light rain")
+    case 65: return String(localized: "Heavy rain")
+    case 66, 67: return String(localized: "Freezing rain")
+    case 71: return String(localized: "Light snow")
+    case 73: return String(localized: "Snow")
+    case 75: return String(localized: "Heavy snow")
+    case 77: return String(localized: "Snow grains")
+    case 80...82: return String(localized: "Rain showers")
+    case 85, 86: return String(localized: "Snow showers")
+    case 95: return String(localized: "Thunderstorm")
+    case 96...: return String(localized: "Thunderstorm with hail")
+    default: return String(localized: "Rain")
+    }
+  }
+}
+
+struct Forecast: Codable {
+  let place: Place, timezone: String, updated: Double, fetched: Double
+  let current: Sample, hours: [Sample]
+  var zone: TimeZone { TimeZone(identifier: timezone) ?? .gmt }
+  var calendar: Calendar {
+    var c = Calendar(identifier: .gregorian)
+    c.timeZone = zone
+    return c
+  }
+  func clock(_ t: Double, day: Bool = false, locale: Locale = .autoupdatingCurrent) -> String {
+    let date = Date(timeIntervalSince1970: t)
+    let style = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: zone)
+    guard day else { return date.formatted(style) }
+    let localDay = Date.FormatStyle(locale: locale, timeZone: zone).month(.twoDigits).day(
+      .twoDigits)
+    return date.formatted(localDay) + " · " + date.formatted(style)
+  }
+  func window(at now: Double) -> [Sample] {
+    guard let start = hours.last(where: { $0.time <= now }), now - start.time < 3600 else {
+      return []
+    }
+    var first =
+      updated >= start.time && updated <= now + 60 && now - updated < 3600 ? current : start
+    first.time = now
+    return [first] + hours.filter { $0.time > now }.prefix(23)
+  }
+  func frozen(_ now: Double) -> Bool {
+    let date = Date(timeIntervalSince1970: now)
+    let cal = calendar
+    let today = hours.filter { cal.isDate(Date(timeIntervalSince1970: $0.time), inSameDayAs: date) }
+    return today.filter { $0.temperature < 0 }.count * 2 > today.count
+  }
+}
+struct Day {
+  let data: Forecast, samples: [Sample], sky: Astronomy, frozen: Bool
+  var last: Double { Double(samples.count - 1) }
+  init?(_ data: Forecast, at time: Double) {
+    let slots = data.window(at: time)
+    guard let end = slots.last else { return nil }
+    self.data = data
+    samples = slots
+    frozen = data.frozen(time)
+    sky = Astronomy(
+      start: time, end: end.time, latitude: data.place.latitude, longitude: data.place.longitude)
+  }
+  func position(_ t: Double) -> Double {
+    guard samples.count > 1 else { return 0 }
+    let x =
+      t <= samples[1].time
+      ? (t - samples[0].time) / (samples[1].time - samples[0].time)
+      : 1 + (t - samples[1].time) / 3600
+    return max(0, min(last, x))
+  }
+  func frame(at x: Double) -> Frame {
+    let value = min(last, max(0, x))
+    let i = Int(value)
+    let p = value - Double(i)
+    let a = samples[i]
+    let b = samples[min(i + 1, samples.count - 1)]
+    var weather = Blend()
+    let u = ease(0, 1, p)
+    a.blend(1 - u, into: &weather)
+    b.blend(u, into: &weather)
+    return Frame(
+      moment: sky.at(mix(a.time, b.time, p)), phase: sky.phase, weather: weather, frozen: frozen,
+      wind: mix(a.wind, b.wind, p))
+  }
+}
+
+enum WeatherAPI {
+  private static func get(_ url: String, _ params: [String: String]) async throws -> Data {
+    #if DEBUG && targetEnvironment(simulator)
+      if ProcessInfo.processInfo.arguments.contains("--test-offline") {
+        throw URLError(.notConnectedToInternet)
+      }
+    #endif
+    var parts = URLComponents(string: url)!
+    parts.queryItems = params.map { URLQueryItem(name: $0.key, value: $0.value) }
+    let (data, response) = try await URLSession.shared.data(
+      for: URLRequest(
+        url: parts.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12))
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+      throw URLError(.badServerResponse)
+    }
+    return data
+  }
+  private struct City: Decodable {
+    let id: Int, name: String, latitude, longitude: Double, admin1, country: String?
+    var place: Place {
+      let region = [admin1, country].compactMap { $0 }.filter { $0 != name }.joined(separator: ", ")
+      return Place(
+        name: name, latitude: latitude, longitude: longitude,
+        language: DisplayPreferences.appLanguage, geonameID: id, region: region)
+    }
+  }
+  static func search(_ query: String) async throws -> [Place] {
+    struct Results: Decodable { let results: [City]? }
+    let data = try await get(
+      "https://geocoding-api.open-meteo.com/v1/search",
+      ["name": query, "language": DisplayPreferences.cityLanguage, "count": "8"])
+    let cities = try JSONDecoder().decode(Results.self, from: data).results ?? []
+    var ids = Set<String>()
+    return cities.map(\.place).filter { ids.insert($0.id).inserted }
+  }
+  static func localizedCity(_ saved: Place) async throws -> Place? {
+    guard let id = saved.geonameID else {
+      // Version 1.0 stored only the localized name and coordinates.
+      return try await search(saved.name).first { $0.id == saved.id }
+    }
+    let data = try await get(
+      "https://geocoding-api.open-meteo.com/v1/get",
+      ["id": String(id), "language": DisplayPreferences.cityLanguage])
+    let city = try JSONDecoder().decode(City.self, from: data)
+    guard city.id == id else { return nil }
+    return Place(
+      name: city.name, latitude: saved.latitude, longitude: saved.longitude,
+      language: DisplayPreferences.appLanguage, geonameID: id, region: city.place.region)
+  }
+  static func load(_ place: Place) async throws -> Forecast {
+    let fields =
+      "temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,precipitation,cloud_cover"
+    let params = [
+      "latitude": String(place.latitude), "longitude": String(place.longitude), "current": fields,
+      "hourly": fields, "timezone": "auto", "forecast_days": "3", "timeformat": "unixtime",
+      "wind_speed_unit": "ms",
+    ]
+    let data = try await get("https://api.open-meteo.com/v1/forecast", params)
+    return try decode(data, place: place, now: Date.now.timeIntervalSince1970)
+  }
+  static func decode(_ data: Data, place: Place, now: Double) throws -> Forecast {
+    struct Values<T: Decodable>: Decodable {
+      let time, temperature_2m, weather_code, wind_speed_10m, wind_direction_10m, precipitation,
+        cloud_cover: T
+      let interval: Double?
+    }
+    struct Reply: Decodable {
+      let timezone: String, current: Values<Double>, hourly: Values<[Double]>
+    }
+    let response = try JSONDecoder().decode(Reply.self, from: data)
+    let c = response.current
+    let h = response.hourly
+    let invalid = URLError(.cannotParseResponse)
+    guard abs(c.time - now) < 3600, abs(c.temperature_2m) < 150, (0...99).contains(c.weather_code),
+      h.temperature_2m.allSatisfy({ abs($0) < 150 }),
+      h.weather_code.allSatisfy({ (0...99).contains($0) }),
+      TimeZone(identifier: response.timezone) != nil,
+      [
+        h.temperature_2m, h.weather_code, h.wind_speed_10m, h.wind_direction_10m, h.precipitation,
+        h.cloud_cover,
+      ].allSatisfy({ $0.count == h.time.count }),
+      zip(h.time, h.time.dropFirst()).allSatisfy({ $1 - $0 == 3600 })
+    else { throw invalid }
+    let current = Sample(
+      time: c.time, temperature: c.temperature_2m, code: Int(c.weather_code),
+      speed: c.wind_speed_10m, direction: c.wind_direction_10m, precipitation: c.precipitation,
+      cloud: c.cloud_cover, interval: c.interval ?? 900)
+    let hours = h.time.indices.map { i in
+      Sample(
+        time: h.time[i], temperature: h.temperature_2m[i], code: Int(h.weather_code[i]),
+        speed: h.wind_speed_10m[i], direction: h.wind_direction_10m[i],
+        precipitation: h.precipitation[i], cloud: h.cloud_cover[i], interval: 3600)
+    }
+    let result = Forecast(
+      place: place, timezone: response.timezone, updated: c.time, fetched: now, current: current,
+      hours: hours)
+    guard result.window(at: now).count == 24 else { throw invalid }
+    return result
+  }
+}
