@@ -1,40 +1,42 @@
-# Pixel Weather 1.1 · Языки и региональные форматы
+# Pixel Weather 1.1 · Languages and regional formats
 
-Английский служит базовым языком. Всего поддерживается 30 языков. Для китайского подготовлены обе письменности, поэтому в приложении 31 локализация.
+Pixel Weather supports 30 languages, with English as the base language. Separate versions for Simplified and Traditional Chinese bring the total to 31 localizations.
 
-## Как выбраны языки
+## How we selected the languages
 
-За показатель популярности взята частота поддержки языка в бесплатных приложениях для iPhone. В выборке использованы первые 50 позиций в [чартах App Store](https://rss.marketingtools.apple.com/) для США, Германии, Японии, Индии, Бразилии, Франции, Саудовской Аравии, Индонезии, Мексики, Турции, Великобритании и Южной Кореи. Списки языков получены через [Apple Lookup](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/LookupExamples.html). После объединения по идентификатору и исключения записей без языков осталось 358 приложений. Такой способ даёт оценку распространённости локализаций в выборке. Данные о языке каждого владельца iPhone в ней отсутствуют.
+We sampled the top 50 free apps in the [App Store charts](https://rss.marketingtools.apple.com/) for the United States, Germany, Japan, India, Brazil, France, Saudi Arabia, Indonesia, Mexico, Türkiye, the United Kingdom, and South Korea. We retrieved each app's supported languages through [Apple Lookup](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/LookupExamples.html), removed duplicate app IDs, and excluded apps without language data.
 
-| Язык | Приложений | Язык | Приложений | Язык | Приложений |
+The table shows how many of the 358 remaining apps support each language. These counts measure language coverage in the sample. They do not measure how many iPhone owners use each language.
+
+| Language | Apps | Language | Apps | Language | Apps |
 |---|---:|---|---:|---|---:|
-| Английский | 308 | Арабский | 106 | Румынский | 72 |
-| Испанский | 146 | Индонезийский | 103 | Малайский | 72 |
-| Португальский | 139 | Тайский | 97 | Датский | 71 |
-| Японский | 131 | Русский | 97 | Украинский | 70 |
-| Французский | 129 | Польский | 91 | Норвежский (букмол) | 67 |
-| Немецкий | 124 | Вьетнамский | 91 | Венгерский | 66 |
-| Корейский | 123 | Нидерландский | 90 | Греческий | 64 |
-| Турецкий | 121 | Хинди | 79 | Финский | 63 |
-| Китайский | 119 | Шведский | 74 | Хорватский | 60 |
-| Итальянский | 110 | Чешский | 73 | Словацкий | 53 |
+| English | 308 | Arabic | 106 | Romanian | 72 |
+| Spanish | 146 | Indonesian | 103 | Malay | 72 |
+| Portuguese | 139 | Thai | 97 | Danish | 71 |
+| Japanese | 131 | Russian | 97 | Ukrainian | 70 |
+| French | 129 | Polish | 91 | Norwegian Bokmål | 67 |
+| German | 124 | Vietnamese | 91 | Hungarian | 66 |
+| Korean | 123 | Dutch | 90 | Greek | 64 |
+| Turkish | 121 | Hindi | 79 | Finnish | 63 |
+| Chinese | 119 | Swedish | 74 | Croatian | 60 |
+| Italian | 110 | Czech | 73 | Slovak | 53 |
 
-## Проверка на одном прогнозе для Токио
+## One Tokyo forecast in eight locales
 
-| США | Великобритания | Россия | Чехия |
+| United States | United Kingdom | Russia | Czechia |
 |---|---|---|---|
-| ![США](Locales/en_US.png) | ![Великобритания](Locales/en_GB.png) | ![Россия](Locales/ru_RU.png) | ![Чехия](Locales/cs_CZ.png) |
-| 44 °F, mph, 12 ч | 6 °C, mph, 24 ч | 6 °C, м/с, 24 ч | 6 °C, km/h, 24 ч |
+| ![US English](Locales/en_US.png) | ![British English](Locales/en_GB.png) | ![Russian](Locales/ru_RU.png) | ![Czech](Locales/cs_CZ.png) |
+| 44 °F, mph, 12-hour | 6 °C, mph, 24-hour | 6 °C, m/s, 24-hour | 6 °C, km/h, 24-hour |
 
-| Арабский | Хинди | Традиционный китайский | Тайский |
+| Arabic | Hindi | Traditional Chinese | Thai |
 |---|---|---|---|
-| ![Арабский](Locales/ar_EG.png) | ![Хинди](Locales/hi_IN.png) | ![Китайский](Locales/zh_TW.png) | ![Тайский](Locales/th_TH.png) |
+| ![Arabic](Locales/ar_EG.png) | ![Hindi](Locales/hi_IN.png) | ![Traditional Chinese](Locales/zh_TW.png) | ![Thai](Locales/th_TH.png) |
 
-Арабский интерфейс читается справа налево. Почасовая шкала сохраняет направление перемотки слева направо. Когда строка с восходом, закатом и ветром не помещается по ширине, скорость ветра переходит на вторую строку.
+The Arabic interface reads right to left. The timeline advances from left to right in every locale. When the sunrise, sunset, and wind labels exceed the available width, wind speed moves to a second line.
 
-## Что проверено
+## Verification
 
-- `Tests/check.sh` проверяет наличие ключей из Swift в каталогах, заполнение переводов, системные форматы, переход на летнее и зимнее время, кэш прогноза и, при наличии локальной папки `design/`, соответствие кадров прототипу.
-- `node Tests/localizations.mjs build/Xcode/Build/Products/Release-iphoneos/PixelWeather.app` сравнивает каждый собранный перевод с исходником. Проверены 67 строк интерфейса и описание доступа к геопозиции для 31 локализации. Повторено после распаковки IPA.
-- В симуляторе проверены поиск города, воспроизведение прогноза, перемотка, события, работа без сети и смена языка. Названия городов зависят от данных Apple и [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api). До загрузки нового названия может отображаться сохранённое.
-- Тексты сторонних лицензий сохранены на английском. Лингвистическая вычитка носителями всех языков не проводилась.
+- `Tests/check.sh` checks Swift localization keys against the catalogs, verifies translation coverage, and tests system formats, daylight saving transitions, and cached forecasts. With the local `design/` directory present, it also compares rendered frames with the prototype.
+- `node Tests/localizations.mjs build/Xcode/Build/Products/Release-iphoneos/PixelWeather.app` compares the compiled translations with the source catalogs. All 67 interface strings and the location permission message matched in each of the 31 localizations. We repeated this check after unpacking the IPA.
+- Simulator tests covered city search, playback, scrubbing, event selection, offline use, and language changes. City names depend on Apple and [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api). A cached name may remain visible until the localized name loads.
+- Third-party license notices remain in English. Native speakers have yet to review all translations.

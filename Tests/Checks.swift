@@ -16,7 +16,7 @@ struct Example: Decodable {
   static func main() throws {
     try checkHours()
     if let data = try? Data(contentsOf: URL(fileURLWithPath: "build/live.json")) {
-      let place = Place(name: "Прага", latitude: 50.08, longitude: 14.42)
+      let place = Place(name: "Prague", latitude: 50.08, longitude: 14.42)
       let raw = try JSONSerialization.jsonObject(with: data) as! [String: Any]
       let now = (raw["current"] as! [String: Any])["time"] as! Double
       let forecast = try WeatherAPI.decode(data, place: place, now: now)
@@ -144,7 +144,9 @@ func checkHours() throws {
     precondition(day.samples[1].windLabel(locale: us).contains("11.2 mph"))
     precondition(day.samples[1].windLabel(locale: gb).contains("mph"))
     precondition(day.samples[1].windLabel(locale: cz).contains("km/h"))
-    precondition(day.samples[1].windLabel(locale: ru).contains("м/с"))
+    let metricWind = Measurement(value: 5, unit: UnitSpeed.metersPerSecond)
+      .formatted(.measurement(width: .abbreviated, usage: .asProvided).locale(ru))
+    precondition(day.samples[1].windLabel(locale: ru).hasSuffix(metricWind))
     precondition(day.data.clock(day.samples[1].time, locale: us).contains("AM"))
     let last = hours.last!.time
     precondition(cached.window(at: last - 3600).count == 2 && cached.window(at: last).count == 1)

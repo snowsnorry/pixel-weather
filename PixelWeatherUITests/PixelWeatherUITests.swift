@@ -3,6 +3,13 @@ import XCTest
 final class PixelWeatherUITests: XCTestCase {
   func testForecast() throws {
     #if targetEnvironment(simulator)
+      let fixtures = try XCTUnwrap(
+        Bundle(for: Self.self).url(forResource: "LocalizationFixtures", withExtension: "json"))
+      let translations = try JSONDecoder().decode(
+        [String: [String: String]].self, from: Data(contentsOf: fixtures))
+      func translation(_ key: String, in language: String) throws -> String {
+        try XCTUnwrap(translations[language]?[key], "Missing \(language) translation for \(key)")
+      }
       let app = XCUIApplication()
       continueAfterFailure = false
       let english = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
@@ -15,8 +22,8 @@ final class PixelWeatherUITests: XCTestCase {
       if prompt.waitForExistence(timeout: 6) {
         let deny = prompt.buttons.matching(
           NSPredicate(
-            format:
-              "label CONTAINS[c] 'Allow' AND (label BEGINSWITH 'Don') OR label CONTAINS[c] 'Не разрешать'"
+            format: "(label CONTAINS[c] 'Allow' AND label BEGINSWITH 'Don') OR label CONTAINS[c] %@",
+            try translation("Don't Allow", in: "ru")
           )
         ).firstMatch
         XCTAssertTrue(deny.exists)
@@ -68,7 +75,8 @@ final class PixelWeatherUITests: XCTestCase {
       XCTAssertTrue(live.waitForExistence(timeout: 18))
       XCTAssertTrue(
         app.buttons["events"].label.contains("AM") || app.buttons["events"].label.contains("PM"))
-      for (language, locale, title) in [("ar", "ar_EG", "طوكيو"), ("ru", "ru_RU", "Токио")] {
+      for (language, locale) in [("ar", "ar_EG"), ("ru", "ru_RU")] {
+        let title = try translation("Tokyo", in: language)
         app.terminate()
         app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", locale]
         app.launch()
@@ -77,7 +85,7 @@ final class PixelWeatherUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(localized.waitForExistence(timeout: 22), "Missing city in \(language)")
       }
-      XCTAssertTrue(app.buttons["playback"].label.contains("прогноз"))
+      XCTAssertEqual(app.buttons["playback"].label, try translation("Play forecast", in: "ru"))
     #else
       throw XCTSkip("Location tests run only in Simulator")
     #endif

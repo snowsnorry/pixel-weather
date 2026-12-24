@@ -4,9 +4,10 @@
  classes = {};
  objectVersion = 77;
  objects = {
-AAAAAAAAAAAAAAAAAAAAAA14 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAA15; buildPhases = (AAAAAAAAAAAAAAAAAAAAAA16,); dependencies = (AAAAAAAAAAAAAAAAAAAAAA17,); fileSystemSynchronizedGroups = (AAAAAAAAAAAAAAAAAAAAAA18,); name = PixelWeatherUITests; productName = PixelWeatherUITests; productReference = AAAAAAAAAAAAAAAAAAAAAA19; productType = "com.apple.product-type.bundle.ui-testing"; };
+AAAAAAAAAAAAAAAAAAAAAA14 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAA15; buildPhases = (AAAAAAAAAAAAAAAAAAAAAA16,AAAAAAAAAAAAAAAAAAAAAA1d,); dependencies = (AAAAAAAAAAAAAAAAAAAAAA17,); fileSystemSynchronizedGroups = (AAAAAAAAAAAAAAAAAAAAAA18,); name = PixelWeatherUITests; productName = PixelWeatherUITests; productReference = AAAAAAAAAAAAAAAAAAAAAA19; productType = "com.apple.product-type.bundle.ui-testing"; };
 AAAAAAAAAAAAAAAAAAAAAA15 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAA1a,AAAAAAAAAAAAAAAAAAAAAA1b,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
 AAAAAAAAAAAAAAAAAAAAAA16 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+AAAAAAAAAAAAAAAAAAAAAA1d = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 AAAAAAAAAAAAAAAAAAAAAA17 = {isa = PBXTargetDependency; target = AAAAAAAAAAAAAAAAAAAAAAA1; targetProxy = AAAAAAAAAAAAAAAAAAAAAA1c;};
 AAAAAAAAAAAAAAAAAAAAAA18 = {isa = PBXFileSystemSynchronizedRootGroup; path = PixelWeatherUITests; sourceTree = "<group>"; };
 AAAAAAAAAAAAAAAAAAAAAA19 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = PixelWeatherUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };

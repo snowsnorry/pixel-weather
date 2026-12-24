@@ -1,49 +1,54 @@
-# Pixel Weather для iOS
+# Pixel Weather for iOS
 
-Приложение рисует погоду на Swift и SwiftUI. Геолокация, поиск города и прогноз работают без собственного сервера. Для первой загрузки нужен интернет. Последний прогноз сохраняется на iPhone.
+Pixel Weather turns the next 24 hours of weather into an animated pixel art landscape. Drag the timeline to see the light change, watch rain move across the lake, or jump straight to moonrise.
 
-## Запуск
+The app runs on iOS 17 or later. It uses Swift and SwiftUI, fetches forecasts directly from Open-Meteo, and saves the latest forecast on your iPhone for offline use.
 
-1. Откройте [PixelWeather.xcodeproj](PixelWeather.xcodeproj) в Xcode. Выберите схему PixelWeather и симулятор или iPhone с iOS 17 и новее.
-2. Для запуска на устройстве выберите свою команду в Signing & Capabilities и включите автоматическую подпись. Если идентификатор приложения занят, укажите свой Bundle Identifier.
-3. Нажмите Run. Разрешите геопозицию при использовании приложения или введите название города. При отказе поиск откроется автоматически.
-
-| Прогноз в Токио | Геолокация в Сан-Франциско | Сохранённый прогноз |
+| Tokyo | Current location in San Francisco | Offline forecast |
 |---|---|---|
-| ![Токио](Report/compact.png) | ![Сан-Франциско](Report/large.png) | ![Без сети](Report/offline.png) |
+| ![Tokyo forecast](Report/compact.png) | ![San Francisco forecast](Report/large.png) | ![Saved forecast](Report/offline.png) |
 
-## Язык, время и единицы
+## Run the app
 
-Интерфейс следует списку предпочитаемых языков iOS. Базовый язык — английский. Можно изменить язык отдельно для Pixel Weather в настройках iPhone. Язык приложения и региональные настройки работают независимо. Приложение берёт единицы температуры, скорости ветра и формат времени из системы. Время прогноза относится к часовому поясу выбранного города.
+1. Open [PixelWeather.xcodeproj](PixelWeather.xcodeproj) in Xcode. Select the **PixelWeather** scheme and an iPhone simulator or device.
+2. For a physical device, select your development team under **Signing & Capabilities** and enable automatic signing. Set a unique bundle identifier if the current one is unavailable.
+3. Press **Run**. Allow location access while using the app or search for a city. If you decline access, the app opens city search automatically.
 
-В [каталоге интерфейса](PixelWeather/Localizable.xcstrings) хранятся подписи, прогноз, сообщения об ошибках и тексты VoiceOver. [Каталог InfoPlist](PixelWeather/InfoPlist.xcstrings) содержит объяснение запроса геопозиции. [Список языков и проверка версии 1.1](Report/Localization.md).
+The first forecast requires an internet connection. All graphics and data files needed to build the app are in this repository.
 
-## Управление
+## Explore the forecast
 
-- Нажмите на город или строку обновления, чтобы выбрать другое место. Для возврата к автоматическому определению выберите «Моя геопозиция».
-- Перемещайте бегунок пальцем. Первое деление показывает текущие условия, ещё 23 деления относятся к полным часам по местному времени. Высота столбика отражает температуру, клетка обозначает осадки.
-- Кнопка ▶ запускает автопоказ. Чтобы перейти к восходу или закату Солнца или Луны, нажмите на строку с ветром и выберите событие.
-- Круговая стрелка обновляет данные. При отсутствии сети доступны оставшиеся часы последнего прогноза с отметкой времени. Если их больше нет, нажмите «Повторить» после восстановления связи.
+- **Choose a place.** Tap the city name or the update time. Select **My location** to switch back to your current position.
+- **Scrub through the day.** Drag across the timeline. The first bar shows current conditions. The next 23 bars represent full hours in the selected city's time zone. Bar height shows relative temperature, and a checkered pattern indicates precipitation.
+- **Play the forecast.** Tap the play button to animate the timeline. Tap the wind and daylight summary to jump to a solar or lunar event.
+- **Refresh or use the saved forecast.** Tap the circular arrow to refresh. Offline, the app shows the remaining hours of the saved forecast and its timestamp. If the forecast has expired, reconnect and tap **Retry**.
 
-## Данные и права доступа
+## Language, units, and time
 
-Для прогноза используются [Open-Meteo](https://open-meteo.com/) и координаты выбранного места. Координаты устройства округляются до тысячных долей градуса. Название места по геопозиции определяют системные службы Apple. Строка поиска отправляется в сервис геокодирования Open-Meteo, использующий GeoNames.
+Pixel Weather supports 30 languages. iOS chooses the first supported language in your preferences and falls back to English. You can also set a language specifically for Pixel Weather in Settings.
 
-Последний прогноз, время обновления и место сохраняются в защищённом файле приложения. Выбранный вручную город хранится в настройках. Фоновая геолокация не используется. При открытом приложении прогноз обновляется примерно раз в 15 минут, при смене часа и восстановлении сети.
+Temperature, wind speed, and the 12- or 24-hour clock follow your system settings. Forecast times always use the selected city's time zone.
 
-## Исходники
+The [interface catalog](PixelWeather/Localizable.xcstrings) contains weather descriptions, controls, errors, and VoiceOver labels. The [InfoPlist catalog](PixelWeather/InfoPlist.xcstrings) explains the location permission request. See the [localization report](Report/Localization.md) for all supported languages and screenshots.
 
-- [PixelWeather/Engine](PixelWeather/Engine) содержит модель прогноза, расчёт времени и нативный генератор пейзажа. Кадр зависит от времени, погоды и состояния анимации.
-- [WeatherScene.swift](PixelWeather/WeatherScene.swift) рисует дым, звёзды, туман, молнии и осадки. [PixelArt.swift](PixelWeather/PixelArt.swift) содержит палитры, символы и цифры.
-- [WeatherStore.swift](PixelWeather/WeatherStore.swift) управляет геолокацией, запросами и локальной копией. [PixelWeatherApp.swift](PixelWeather/PixelWeatherApp.swift) и [Panels.swift](PixelWeather/Panels.swift) отвечают за экран, жесты и выбор событий.
-- Исходный прототип хранится локально в `design/`. Для сборки приложения достаточно файлов из репозитория.
-- `Terrain.bin` содержит статические карты материалов, берега, снега, тона и наклона рельефа. `Artwork.json` содержит палитры, форму облаков, лодки и числовые таблицы. Для повторного извлечения этих данных из прототипа выполните `node Tests/reference.mjs --assets`. Готовые кадры и JavaScript в приложение не входят.
-- [Уведомления об авторах и лицензиях](PixelWeather/Notices.txt) включены в сборку.
+## Data and privacy
 
-## Проверка
+The app rounds device coordinates to the nearest 0.001° before requesting a forecast from [Open-Meteo](https://open-meteo.com/). Apple location services supply the name of your current city. City searches go to the [Open-Meteo geocoding service](https://open-meteo.com/en/docs/geocoding-api), which uses GeoNames data.
 
-На Mac с Xcode и Node.js запустите `Tests/check.sh` из корня проекта. Скрипт проверяет локализации, форматы времени и единиц измерения, переходы на летнее и зимнее время и работу с сохранённым прогнозом.
+The app stores the latest forecast, timestamp, and location in a protected file on the device. It saves a manually selected city in user preferences. The app uses location only in the foreground. While open, it refreshes about every 15 minutes, at the start of each hour, and when connectivity returns.
 
-При наличии локальной папки `design/` скрипт дополнительно сравнивает астрономические расчёты и каждый пиксель тестовых кадров Swift с прототипом. Результаты сохраняются в `build/reference/`. В этом режиме параметр `--icon` пересоздаёт иконку из нативного летнего кадра.
+## Project structure
 
-Для интеграционного теста выберите симулятор iPhone с русским или английским интерфейсом и нажмите ⌘U. Тест запускает приложение на английском, проверяет смену языка на арабский и русский, использует реальный поиск и прогноз, меняет разрешение геолокации только у Pixel Weather в симуляторе и выбирает Токио. Во время одного перезапуска тест имитирует отсутствие сети. Тестовые переключатели исключены из сборки для iPhone.
+- [Engine](PixelWeather/Engine) contains the forecast model, astronomical calculations, and landscape renderer.
+- [WeatherScene.swift](PixelWeather/WeatherScene.swift) draws smoke, stars, fog, lightning, and precipitation. [PixelArt.swift](PixelWeather/PixelArt.swift) defines palettes, symbols, and digits.
+- [WeatherStore.swift](PixelWeather/WeatherStore.swift) manages location, network requests, and cached data. [PixelWeatherApp.swift](PixelWeather/PixelWeatherApp.swift) and [Panels.swift](PixelWeather/Panels.swift) handle the interface, gestures, and event selection.
+- [Terrain.bin](PixelWeather/Terrain.bin) stores terrain, shoreline, snow, shading, and slope maps. [Artwork.json](PixelWeather/Artwork.json) holds palettes, cloud shapes, the boat, and lookup tables. The app renders each frame in Swift.
+- [Credits and license notices](PixelWeather/Notices.txt) ship with the app.
+
+## Tests
+
+On a Mac with Xcode and Node.js installed, run `Tests/check.sh` from the repository root. It checks localization coverage, time and unit formats, daylight saving transitions, and cached forecast behavior.
+
+The original prototype is kept locally in `design/` and excluded from Git. When present, the script also compares astronomical events and individual pixels against the prototype. It writes the results to `build/reference/`. In this mode, `Tests/check.sh --icon` regenerates the icon from the summer scene, and `node Tests/reference.mjs --assets` regenerates the terrain and artwork resources.
+
+For the UI test, select an iPhone simulator with an English or Russian system interface and press **⌘U** in Xcode. The test resets location permission for Pixel Weather in the simulator, searches for Tokyo, and loads a live forecast. It checks playback, scrubbing, event selection, an offline restart, and switches from English to Arabic and Russian. The simulator-only test flags are excluded from device builds.

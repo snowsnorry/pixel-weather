@@ -22,7 +22,15 @@ if(process.argv.includes('--assets')){
 }
 mkdirSync('build/reference',{recursive:true})
 const scene=e.createScene()
-const eventKeys={"Рассвет":"dawn","Восход":"rise","Солнечный полдень":"noon","Закат":"set","Конец сумерек":"dusk","Восход Луны":"moonrise","Заход Луны":"moonset"}
+// The archived prototype identifies events by their Russian display names.
+const {strings} = JSON.parse(readFileSync('PixelWeather/Localizable.xcstrings', 'utf8'))
+const eventNames = {
+  Dawn: 'dawn', Sunrise: 'rise', 'Solar noon': 'noon', Sunset: 'set',
+  'End of twilight': 'dusk', Moonrise: 'moonrise', Moonset: 'moonset'
+}
+const eventKeys = Object.fromEntries(Object.entries(eventNames).map(([name, key]) =>
+  [strings[name].localizations.ru.stringUnit.value, key]
+))
 const cases=[]
 for(const [name,day,index,kind,frozen] of [
  ['day','2026-06-21',0,'clear',false],['night','2026-06-21',12,'clear',false],
