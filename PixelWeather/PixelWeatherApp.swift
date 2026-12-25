@@ -74,57 +74,61 @@ private struct Dashboard: View {
     let spoken = DisplayPreferences.spoken(reading, locale: locale)
     GeometryReader { geo in
       let landscape = geo.size.width > geo.size.height
-      let w = max(
-        1,
-        landscape
-          ? min(geo.size.height - 20, geo.size.width * 0.52)
-          : min(geo.size.width * 0.94, geo.size.height - 170))
-      let layout =
-        landscape ? AnyLayout(HStackLayout(spacing: 22)) : AnyLayout(VStackLayout(spacing: 22))
-      ZStack {
-        palette.back.ignoresSafeArea().animation(
-          reduced ? nil : .easeInOut(duration: 0.45), value: palette.back)
-        Image(decorative: Self.grain, scale: 1).resizable(resizingMode: .tile).opacity(0.095)
-          .blendMode(.multiply).ignoresSafeArea()
-        layout {
-          ZStack(alignment: .top) {
-            palette.base
-            WeatherScene(frame: frame, base: palette.base).frame(width: w, height: w * 544 / 688)
-            HStack(alignment: .top, spacing: 4) {
-              Button {
-                open(.places)
-              } label: {
-                VStack(alignment: .leading, spacing: w * 0.005) {
-                  HStack(spacing: 4) {
-                    Text(day.data.place.name).font(.system(size: w * 0.0495))
-                    Image(systemName: "chevron.down").font(.system(size: w * 0.027, weight: .bold))
-                  }
-                  Text(sample.label(frame.moment)).font(.system(size: w * 0.0355))
-                }.lineLimit(1).minimumScaleFactor(0.65).frame(
-                  maxWidth: .infinity, minHeight: 44, alignment: .topLeading
-                ).contentShape(Rectangle())
-              }.accessibilityIdentifier("city").buttonStyle(.plain).shadow(
-                color: .ink.opacity(0.75), radius: 2, y: 1)
-              Temperature(spoken: spoken, value: Int(reading.value), color: palette.light).frame(
-                width: w * 0.4669)
-            }
-            .foregroundStyle(palette.light).padding(.top, w * 0.05).padding(.leading, w * 0.07)
-            .padding(.trailing, w * 0.054)
+      let w = landscape ? min(400, max(280, geo.size.width * 0.48)) : geo.size.width
+      let header =
+        HStack(alignment: .top, spacing: 4) {
+          Button {
+            open(.places)
+          } label: {
+            VStack(alignment: .leading, spacing: w * 0.005) {
+              HStack(spacing: 4) {
+                Text(day.data.place.name).font(.system(size: w * 0.053))
+                Image(systemName: "chevron.down").font(.system(size: w * 0.027, weight: .bold))
+              }
+              Text(sample.label(frame.moment)).font(.system(size: w * 0.038))
+            }.lineLimit(1).minimumScaleFactor(0.65).frame(
+              maxWidth: .infinity, minHeight: 44, alignment: .topLeading
+            ).contentShape(Rectangle())
+          }.accessibilityIdentifier("city").buttonStyle(.plain).shadow(
+            color: .ink.opacity(0.75), radius: 2, y: 1)
+          Temperature(spoken: spoken, value: Int(reading.value), color: palette.light).frame(
+            width: w * 0.44)
+        }
+        .foregroundStyle(palette.light).padding(.horizontal, w * 0.054).padding(.top, 12)
+      let forecast = VStack(spacing: 0) {
+        HourScale(
+          day: day, frame: frame, palette: palette, pos: pos, event: event,
+          stale: store.cached, spoken: spoken, seek: seek
+        ).frame(height: w * 0.24)
+        controls(sample, palette)
+          .padding(.horizontal, 16)
+          .padding(.bottom, 10)
+      }.frame(width: w)
+      Group {
+        if landscape {
+          HStack(spacing: 0) {
+            WeatherScene(frame: frame, base: palette.base, headerHeight: 0)
+              .ignoresSafeArea(.container, edges: [.leading, .vertical])
             VStack(spacing: 0) {
-              Spacer()
-              HourScale(
-                day: day, frame: frame, palette: palette, pos: pos, event: event,
-                stale: store.cached, spoken: spoken, seek: seek
-              ).frame(height: w * 0.24)
-            }
+              header
+              Spacer(minLength: 0)
+              forecast
+            }.frame(width: w)
           }
-          .frame(width: w, height: w * 0.994).clipShape(.rect(cornerRadius: w * 0.067))
-          .shadow(color: Color(hex: 0x57220c).opacity(0.24), radius: w * 0.04, y: w * 0.025)
-          controls(sample, palette).frame(
-            width: landscape ? min(330, geo.size.width - w - 30) : w * 0.985)
+        } else {
+          VStack(spacing: 0) {
+            WeatherScene(
+              frame: frame, base: palette.base,
+              headerHeight: geo.safeAreaInsets.top + 12 + w * 0.44 * 166 / 322
+            )
+            .ignoresSafeArea(.container, edges: .top)
+            .overlay(alignment: .top) { header }
+            forecast
+          }
         }
       }
-      .frame(width: geo.size.width, height: geo.size.height)
+      .background(palette.base.ignoresSafeArea())
+      .preferredColorScheme(.dark)
     }
     .onChange(of: day.samples.first?.time, initial: true) {
       if cursor > 0, let previous {
@@ -164,14 +168,6 @@ private struct Dashboard: View {
       }
     }
   }
-  static let grain: CGImage = {
-    let bytes = (0..<16384).map { UInt8(hashCell($0, 8) * 255) }
-    return CGImage(
-      width: 128, height: 128, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: 128,
-      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: [],
-      provider: CGDataProvider(data: Data(bytes) as CFData)!, decode: nil, shouldInterpolate: false,
-      intent: .defaultIntent)!
-  }()
   private func stop() {
     playing = false
     glide?.cancel()
@@ -224,6 +220,31 @@ private struct Dashboard: View {
   }
   private func controls(_ sample: Sample, _ p: Palette) -> some View {
     VStack(spacing: 12) {
+      HStack(spacing: 8) {
+        Button {
+          open(.places)
+        } label: {
+          HStack(spacing: 5) {
+            Image(systemName: day.data.place.automatic ? "location.fill" : "mappin.and.ellipse")
+            Text(status).lineLimit(2).minimumScaleFactor(0.7)
+          }.frame(minHeight: 44)
+        }.accessibilityIdentifier("source")
+        Spacer(minLength: 0)
+        Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!).frame(
+          minHeight: 44)
+        Button {
+          store.refresh()
+        } label: {
+          Group {
+            if store.loading {
+              ProgressView().tint(p.light.opacity(0.88))
+            } else {
+              Image(systemName: "arrow.clockwise")
+            }
+          }.frame(width: 44, height: 44).contentShape(Rectangle())
+        }.disabled(store.loading).accessibilityLabel(String(localized: "Refresh"))
+      }.padding(.leading, 8).foregroundStyle(p.light.opacity(0.88)).font(
+        .system(size: 14, weight: .medium))
       HStack(spacing: 9) {
         Button {
           glide?.cancel()
@@ -232,7 +253,7 @@ private struct Dashboard: View {
         } label: {
           Image(systemName: playing ? "pause.fill" : "play.fill").font(.system(size: 20)).frame(
             width: 50, height: 50
-          ).background(Color.ink, in: Circle()).foregroundStyle(Color.paper)
+          ).background(Color(hex: 0x25445e), in: Circle()).foregroundStyle(p.light)
         }.accessibilityIdentifier("playback").accessibilityLabel(
           playing ? String(localized: "Pause") : String(localized: "Play forecast")
         ).disabled(day.last == 0)
@@ -256,34 +277,10 @@ private struct Dashboard: View {
             Image(systemName: "chevron.forward").font(.caption.bold())
           }.lineLimit(1).minimumScaleFactor(0.8).monospacedDigit()
             .padding(.horizontal, 14).frame(height: 50).foregroundStyle(Color.ink).background(
-              Color.paper.opacity(0.84), in: Capsule())
+              Color.paper.opacity(0.92), in: Capsule())
         }.accessibilityIdentifier("events").accessibilityHint(
           String(localized: "Sun, Moon and wind"))
-      }.shadow(color: Color(hex: 0x57220c).opacity(0.14), radius: 5, y: 3)
-      HStack(spacing: 8) {
-        Button {
-          open(.places)
-        } label: {
-          HStack(spacing: 5) {
-            Image(systemName: day.data.place.automatic ? "location.fill" : "mappin.and.ellipse")
-            Text(status).lineLimit(2).minimumScaleFactor(0.7)
-          }.frame(minHeight: 44)
-        }.accessibilityIdentifier("source")
-        Spacer(minLength: 0)
-        Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!).frame(
-          minHeight: 44)
-        Button {
-          store.refresh()
-        } label: {
-          Group {
-            if store.loading {
-              ProgressView().tint(p.ink)
-            } else {
-              Image(systemName: "arrow.clockwise")
-            }
-          }.frame(width: 44, height: 44).contentShape(Rectangle())
-        }.disabled(store.loading).accessibilityLabel(String(localized: "Refresh"))
-      }.padding(.leading, 8).foregroundStyle(p.ink).font(.system(size: 14, weight: .medium))
+      }
     }.buttonStyle(.plain)
   }
   private var status: String {

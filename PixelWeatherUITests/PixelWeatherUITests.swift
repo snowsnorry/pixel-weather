@@ -47,6 +47,12 @@ final class PixelWeatherUITests: XCTestCase {
       pause.tap()
       let scale = app.descendants(matching: .any)["scale"]
       XCTAssertTrue(scale.exists)
+      let source = app.buttons["source"]
+      XCTAssertTrue(source.isHittable)
+      XCTAssertLessThan(city.frame.maxY, scale.frame.minY)
+      XCTAssertLessThanOrEqual(scale.frame.maxY, source.frame.minY + 1)
+      XCTAssertLessThan(source.frame.maxY, play.frame.minY)
+      XCTAssertLessThan(app.frame.maxY - play.frame.maxY, 60)
       let origin = scale.coordinate(withNormalizedOffset: CGVector(dx: 0.09, dy: 0.5))
       origin.press(
         forDuration: 0.1,

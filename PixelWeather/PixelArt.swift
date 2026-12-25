@@ -10,40 +10,38 @@ extension Color {
 }
 struct Palette {
   private static let themes: [String: [Int]] = [
-    "dawn": [0xf5caaa, 0x263149, 0xffb76a, 0xc05756, 0xfff0d3],
-    "early": [0xf7d8ac, 0x203344, 0xffce91, 0x529789, 0xfff2d6],
-    "morning": [0xf6dcaf, 0x1d3244, 0x8dcecc, 0x218790, 0xfff1d2],
-    "midmorning": [0xf3dbb2, 0x1d3344, 0x8dcecc, 0x168895, 0xfff1d2],
-    "late": [0xffdaaf, 0x233149, 0x83d2d7, 0x197ea3, 0xfff4d8],
-    "noon": [0xffd5aa, 0x243148, 0x80cdd5, 0x17799b, 0xfff4d8],
-    "afternoon": [0xf2dabe, 0x22324a, 0x8ccdd4, 0x347ba0, 0xfff3d4],
-    "gold": [0xf6ce8f, 0x132b34, 0xffd284, 0x397d74, 0xffeabf],
-    "sunset": [0xfab579, 0x131e29, 0xffa04b, 0xb03525, 0xffe3a3],
-    "dusk": [0xd99582, 0x101c2a, 0xff9471, 0x42607b, 0xffe3ad],
-    "moonrise": [0x6b7384, 0x101c2a, 0xffa77a, 0x42607b, 0xffe6b4],
-    "night": [0x203c55, 0x101d28, 0x85b6c8, 0x396680, 0xffe8b1],
-    "cloud": [0xb2cdd8, 0x23334a, 0xabd7dd, 0x447595, 0xfff3d3],
-    "rain": [0x8caaa8, 0x12242b, 0x9db8b7, 0x39606a, 0xf7eed0],
-    "snow": [0xc5d6e3, 0x23334a, 0xd7ecf2, 0x7194b8, 0xfffae8],
-    "fog": [0xbbcacc, 0x23334a, 0xbdd9d9, 0x658698, 0xfff8e6],
+    "dawn": [0x263149, 0xffb76a, 0xc05756, 0xfff0d3],
+    "early": [0x203344, 0xffce91, 0x529789, 0xfff2d6],
+    "morning": [0x1d3244, 0x8dcecc, 0x218790, 0xfff1d2],
+    "midmorning": [0x1d3344, 0x8dcecc, 0x168895, 0xfff1d2],
+    "late": [0x233149, 0x83d2d7, 0x197ea3, 0xfff4d8],
+    "noon": [0x243148, 0x80cdd5, 0x17799b, 0xfff4d8],
+    "afternoon": [0x22324a, 0x8ccdd4, 0x347ba0, 0xfff3d4],
+    "gold": [0x132b34, 0xffd284, 0x397d74, 0xffeabf],
+    "sunset": [0x131e29, 0xffa04b, 0xb03525, 0xffe3a3],
+    "dusk": [0x101c2a, 0xff9471, 0x42607b, 0xffe3ad],
+    "moonrise": [0x101c2a, 0xffa77a, 0x42607b, 0xffe6b4],
+    "night": [0x101d28, 0x85b6c8, 0x396680, 0xffe8b1],
+    "cloud": [0x23334a, 0xabd7dd, 0x447595, 0xfff3d3],
+    "rain": [0x12242b, 0x9db8b7, 0x39606a, 0xf7eed0],
+    "snow": [0x23334a, 0xd7ecf2, 0x7194b8, 0xfffae8],
+    "fog": [0x23334a, 0xbdd9d9, 0x658698, 0xfff8e6],
   ]
   private static let skies = [
     "night", "night", "night", "night", "night", "moonrise", "dusk", "dawn",
     "early", "morning", "midmorning", "late", "noon", "afternoon", "afternoon",
     "afternoon", "afternoon", "gold", "gold", "sunset", "dusk", "moonrise", "night", "night",
   ]
-  let back, base, accent, bar, light, ink: Color
+  let base, accent, bar, light: Color
   init(_ frame: Frame, _ kind: Kind) {
     let hour = Int(frame.moment.scene.rounded()) % 24
     let dark = hour < 6 || hour >= 21
     let key = dark && kind != .clear ? "night" : kind.rawValue
     let colors = (Self.themes[key] ?? Self.themes[Self.skies[hour]]!).map(Color.init(hex:))
-    back = colors[0]
-    base = colors[1]
-    accent = colors[2]
-    bar = colors[3]
-    light = colors[4]
-    ink = dark ? .paper : .ink
+    base = colors[0]
+    accent = colors[1]
+    bar = colors[2]
+    light = colors[3]
   }
 }
 struct WeatherMark: View {

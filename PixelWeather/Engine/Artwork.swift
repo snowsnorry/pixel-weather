@@ -131,7 +131,7 @@ struct Moment: Decodable {
 }
 struct SkyDisk {
   var x = 66.0, y = 80.0, r: Double, alpha = 0.0
-  init(_ arc: Arc?, moon: Bool, edge: [Double]) {
+  init(_ arc: Arc?, moon: Bool, edge: [Double], grid: SceneGrid) {
     r = moon ? 7 : 10
     guard let arc else { return }
     func horizon(_ x: Double, _ r: Double) -> Double {
@@ -147,7 +147,17 @@ struct SkyDisk {
     let a = sin(.pi * p)
     let base = mix(horizon(l, r), horizon(91, r), p)
     x = ((mix(l, 91, p) + (moon ? 0 : 2.4) * a) * 2).rounded() / 2
-    y = (mix(base, 25.8 - min(60, arc.alt) * 0.14, a) * 2).rounded() / 2
+    // Map the transit altitude into the sky between the header and the
+    // summit. The edge map and disk radius use half-resolution coordinates.
+    let apex: Double
+    if grid.header > 0 {
+      let high = Double(grid.header) / 2 + r + 4
+      let low = max(high, (edge.min() ?? base) - r - 2)
+      apex = mix(low, high, sat(arc.alt / 90))
+    } else {
+      apex = 25.8 - min(60, arc.alt) * 0.14 + Double(grid.extraSky) * 0.28
+    }
+    y = (mix(base, apex, a) * 2).rounded() / 2
     r += (moon ? 0.4 : -2) * a
     alpha = arc.opacity ?? 1
   }
@@ -162,7 +172,8 @@ struct Pixels {
   var image: CGImage {
     let bytes = rgba.withUnsafeBytes { Data($0) }
     return CGImage(
-      width: 276, height: 216, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 1104,
+      width: 276, height: rgba.count / 276, bitsPerComponent: 8, bitsPerPixel: 32,
+      bytesPerRow: 1104,
       space: CGColorSpace(name: CGColorSpace.sRGB)!,
       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
       provider: CGDataProvider(data: bytes as CFData)!, decode: nil, shouldInterpolate: false,

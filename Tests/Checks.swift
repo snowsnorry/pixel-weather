@@ -7,6 +7,26 @@ func save(_ bytes: [UInt32], _ name: String) {
   CGImageDestinationAddImage(out, Pixels(rgba: bytes, sky: []).image, nil)
   precondition(CGImageDestinationFinalize(out))
 }
+
+// Only the lit, unfrozen lake differs from the archived design. Keep the
+// original comparison everywhere else and use native snapshots for those rows.
+func referencePixels(_ original: [UInt32], for name: String) -> [UInt32] {
+  guard ["day", "night", "sunset", "fog"].contains(name) else { return original }
+  let url = URL(fileURLWithPath: "Tests/Reflections/\(name).png")
+  let source = CGImageSourceCreateWithURL(url as CFURL, nil)!
+  let lake = CGImageSourceCreateImageAtIndex(source, 0, nil)!
+  precondition(lake.width == 276 && lake.height == 74)
+  var rows = [UInt32](repeating: 0, count: lake.width * lake.height)
+  rows.withUnsafeMutableBytes { bytes in
+    let ctx = CGContext(
+      data: bytes.baseAddress, width: lake.width, height: lake.height, bitsPerComponent: 8,
+      bytesPerRow: lake.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.draw(lake, in: CGRect(x: 0, y: 0, width: lake.width, height: lake.height))
+  }
+  return original.dropLast(rows.count) + rows
+}
+
 struct Example: Decodable {
   let name: String, kind: Kind, frozen: Bool, moment: Moment, phase: Int, start: Double, index: Int,
     events: [Event]
@@ -15,6 +35,9 @@ struct Example: Decodable {
 @main struct Checks {
   static func main() throws {
     try checkHours()
+    checkAdaptiveScene()
+    checkSkyArcs()
+    checkLakeContinuity()
     if let data = try? Data(contentsOf: URL(fileURLWithPath: "build/live.json")) {
       let place = Place(name: "Prague", latitude: 50.08, longitude: 14.42)
       let raw = try JSONSerialization.jsonObject(with: data) as! [String: Any]
@@ -55,11 +78,12 @@ struct Example: Decodable {
     print(
       "Checked \(year.count) days, \(total) events, \(phases.count) moon phases. Largest error: \(maxError) s"
     )
+    let original = Landscape()
     for c in samples {
       var w = Blend()
       w.add(c.kind, weight: 1, wet: c.kind == .snow ? 0.46 : c.kind == .rain ? 0.58 : 1)
       let frame = Frame(moment: c.moment, phase: c.phase, weather: w, frozen: c.frozen, wind: 7)
-      let pixels = Landscape.shared.render(frame)
+      let pixels = original.render(frame)
       let ref = try Data(contentsOf: root.appendingPathComponent(c.name + ".rgb"))
       let rgb = stride(from: 0, to: ref.count, by: 3).map { i -> UInt32 in
         let a = UInt32(ref[i])
@@ -67,7 +91,9 @@ struct Example: Decodable {
         let d = UInt32(ref[i + 2])
         return a | (b << 8) | (d << 16) | 0xff00_0000
       }
-      let count = zip(rgb, pixels.rgba).filter(!=).count
+      let expected = referencePixels(rgb, for: c.name)
+      precondition(expected.count == pixels.rgba.count)
+      let count = zip(expected, pixels.rgba).filter(!=).count
       let sky = Astronomy(
         start: c.start, end: c.start + 23 * 3600, latitude: 57.5, longitude: -4.76667)
       precondition(count == 0 && sky.phase == c.phase)
@@ -81,7 +107,7 @@ struct Example: Decodable {
       print(c.name, count, delta)
       var moving = frame
       moving.wave = 0.8
-      let other = Landscape.shared.render(moving)
+      let other = original.render(moving)
       precondition((other.rgba.suffix(276 * 74) == pixels.rgba.suffix(276 * 74)) == c.frozen)
       save(rgb, c.name + "-design")
       save(pixels.rgba, c.name + "-swift")
@@ -154,4 +180,84 @@ func checkHours() throws {
     precondition(cached.window(at: now + 3600)[0].temperature == 5)
   }
   print("Verified locale formats, DST, short first hour, wind, weather mixing, offline expiry")
+}
+
+func checkAdaptiveScene() {
+  let moment = Moment(scene: 12, solar: Arc(p: 0.5, alt: 60), moon: nil, night: false)
+  for height in [216, 217, 339, 427, 436] {
+    let grid = SceneGrid(height: height, header: height > 300 ? 115 : 0)
+    precondition(grid.height == height)
+    precondition(abs(Double(grid.extraSky) - Double(height - 216) * 0.75) <= 0.5)
+    let landscape = Landscape(grid: grid)
+    for kind in Kind.allCases {
+      var weather = Blend()
+      weather.add(kind, weight: 1, wet: 1)
+      var frame = Frame(moment: moment, phase: 4, weather: weather, frozen: kind == .snow)
+      let still = landscape.render(frame)
+      precondition(still.sky.count == 276 * grid.shore)
+      precondition(still.image.height == height && still.image.width == 276)
+      precondition(still.rgba.count == height * 276)
+      if kind == .clear {
+        let center = 107
+        let first = (0..<grid.shore).first { !still.sky[$0 * 276 + center] }!
+        precondition(first >= grid.header && first < grid.shore - 78)
+      }
+      frame.wave = 1
+      let moving = landscape.render(frame)
+      let lake = grid.lake * 276
+      precondition((still.rgba.suffix(lake) == moving.rgba.suffix(lake)) == frame.frozen)
+      precondition(still.rgba.prefix(276 * grid.shore) == moving.rgba.prefix(276 * grid.shore))
+    }
+  }
+  print("Verified adaptive sky, lake, and frozen terrain at five heights")
+}
+
+func checkSkyArcs() {
+  for grid in [
+    SceneGrid(height: 339, header: 88), SceneGrid(height: 427, header: 113),
+    SceneGrid(height: 436, header: 110),
+  ] {
+    let summit = Double(grid.shore - 78) / 2
+    let edge = (0..<276).map { $0 == 96 ? summit : summit + 24 }
+    for moon in [false, true] {
+      func disk(_ altitude: Double, _ progress: Double) -> SkyDisk {
+        SkyDisk(Arc(p: progress, alt: altitude), moon: moon, edge: edge, grid: grid)
+      }
+      let low = disk(28, 0.5)
+      let high = disk(75, 0.5)
+      precondition(high.y < low.y && low.y + low.r <= summit)
+      precondition(high.y - high.r >= Double(grid.header) / 2)
+      for end in [0.0, 1.0] {
+        precondition(disk(28, end).y == disk(75, end).y)
+      }
+    }
+  }
+  print("Verified distinct transit heights and fixed rise/set positions for both disks")
+}
+
+func checkLakeContinuity() {
+  let grid = SceneGrid(height: 427, header: 113)
+  let landscape = Landscape(grid: grid)
+  let arc = Arc(p: 0.5, alt: 28)
+  for night in [false, true] {
+    let moment = Moment(
+      scene: night ? 23 : 12, solar: night ? nil : arc, moon: night ? arc : nil, night: night)
+    func lake(_ wave: Double, wind: Double = 2.6) -> ArraySlice<UInt32> {
+      let frame = Frame(
+        moment: moment, phase: 4, weather: Blend(clear: 1), frozen: false, wind: wind, wave: wave)
+      return landscape.render(frame).rgba.suffix(grid.lake * 276)
+    }
+    let still = lake(0, wind: 0)
+    precondition(still != lake(0, wind: 10))
+    precondition(still == lake(0, wind: 0))
+    // A few pixels can cross a dithering threshold, but neither a noise
+    // transition nor a glint cycle may switch the whole lake at once.
+    for wave in [0.4, 0.8, 1.2, 9.6, 6 * Double.pi / 2.618] {
+      let before = lake(wave - 0.0001)
+      let after = lake(wave + 0.0001)
+      let changed = zip(before, after).filter(!=).count
+      precondition(changed < before.count / 100, "Lake jumped at wave phase \(wave)")
+    }
+  }
+  print("Verified continuous sunlight and moonlight across wave and glint cycles")
 }

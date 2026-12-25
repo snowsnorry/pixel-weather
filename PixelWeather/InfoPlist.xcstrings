@@ -1,197 +1,223 @@
 {
-  "sourceLanguage": "en",
-  "strings": {
-    "NSLocationWhenInUseUsageDescription": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your location is used for the local forecast. You can also choose a city manually."
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "comment" : "Bundle display name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Pixel Weather"
+          }
+        }
+      },
+      "shouldTranslate" : false
+    },
+    "CFBundleName" : {
+      "comment" : "Bundle name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "PixelWeather"
+          }
+        }
+      },
+      "shouldTranslate" : false
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نستخدم موقعك لعرض توقعات الطقس المحلية. يمكنك أيضًا اختيار مدينة يدويًا."
           }
         },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu ubicación se usa para el pronóstico local. También puedes elegir una ciudad manualmente."
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vaši polohu používáme pro místní předpověď. Město můžete vybrat i ručně."
           }
         },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sua localização é usada para a previsão local. Você também pode escolher uma cidade manualmente."
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din lokalitet bruges til den lokale vejrudsigt. Du kan også vælge en by manuelt."
           }
         },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "現在地の天気予報を表示するために位置情報を使います。都市を手動で選ぶこともできます。"
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Standort wird für die örtliche Vorhersage verwendet. Du kannst auch eine Stadt manuell auswählen."
           }
         },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Votre position sert à afficher les prévisions locales. Vous pouvez aussi choisir une ville manuellement."
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η τοποθεσία σας χρησιμοποιείται για την τοπική πρόγνωση. Μπορείτε επίσης να επιλέξετε πόλη χειροκίνητα."
           }
         },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dein Standort wird für die örtliche Vorhersage verwendet. Du kannst auch eine Stadt manuell auswählen."
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your location is used for the local forecast. You can also choose a city manually."
           }
         },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "현재 위치의 예보를 표시하는 데 위치 정보가 필요합니다. 도시를 직접 선택할 수도 있습니다."
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu ubicación se usa para el pronóstico local. También puedes elegir una ciudad manualmente."
           }
         },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konumunuz yerel hava tahmini için kullanılır. Şehri kendiniz de seçebilirsiniz."
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sijaintiasi käytetään paikalliseen sääennusteeseen. Voit valita kaupungin myös itse."
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用你的位置来显示当地天气预报。你也可以手动选择城市。"
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre position sert à afficher les prévisions locales. Vous pouvez aussi choisir une ville manuellement."
           }
         },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用你的位置來顯示當地天氣預報。你也可以手動選擇城市。"
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्थानीय मौसम के पूर्वानुमान के लिए आपके स्थान का उपयोग किया जाता है। आप ख़ुद भी कोई शहर चुन सकते हैं।"
           }
         },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La posizione serve a mostrare le previsioni locali. Puoi anche scegliere una città manualmente."
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tvoja lokacija služi za lokalnu prognozu. Grad možeš odabrati i ručno."
           }
         },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "نستخدم موقعك لعرض توقعات الطقس المحلية. يمكنك أيضًا اختيار مدينة يدويًا."
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A helyi előrejelzéshez az Ön tartózkodási helyét használjuk. A várost kézzel is kiválaszthatja."
           }
         },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lokasi Anda digunakan untuk prakiraan setempat. Anda juga dapat memilih kota secara manual."
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lokasi Anda digunakan untuk prakiraan setempat. Anda juga dapat memilih kota secara manual."
           }
         },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ใช้ตำแหน่งของคุณเพื่อพยากรณ์อากาศในพื้นที่ คุณสามารถเลือกเมืองด้วยตนเองได้เช่นกัน"
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La posizione serve a mostrare le previsioni locali. Puoi anche scegliere una città manualmente."
           }
         },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Геопозиция нужна для прогноза рядом с вами. Можно выбрать город вручную."
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在地の天気予報を表示するために位置情報を使います。都市を手動で選ぶこともできます。"
           }
         },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Twoje położenie służy do wyświetlania lokalnej prognozy pogody. Możesz też wybrać miasto ręcznie."
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 위치의 예보를 표시하는 데 위치 정보가 필요합니다. 도시를 직접 선택할 수도 있습니다."
           }
         },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vị trí của bạn được dùng để dự báo thời tiết địa phương. Bạn cũng có thể tự chọn thành phố."
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lokasi anda digunakan untuk ramalan tempatan. Anda juga boleh memilih bandar secara manual."
           }
         },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Je locatie wordt gebruikt voor de lokale weersverwachting. Je kunt ook zelf een stad kiezen."
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posisjonen din brukes til det lokale værvarselet. Du kan også velge en by manuelt."
           }
         },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "स्थानीय मौसम के पूर्वानुमान के लिए आपके स्थान का उपयोग किया जाता है। आप ख़ुद भी कोई शहर चुन सकते हैं।"
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je locatie wordt gebruikt voor de lokale weersverwachting. Je kunt ook zelf een stad kiezen."
           }
         },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Din plats används för den lokala prognosen. Du kan också välja en stad manuellt."
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twoje położenie służy do wyświetlania lokalnej prognozy pogody. Możesz też wybrać miasto ręcznie."
           }
         },
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vaši polohu používáme pro místní předpověď. Město můžete vybrat i ručně."
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sua localização é usada para a previsão local. Você também pode escolher uma cidade manualmente."
           }
         },
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Locația ta este folosită pentru prognoza locală. Poți alege și manual un oraș."
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locația ta este folosită pentru prognoza locală. Poți alege și manual un oraș."
           }
         },
-        "ms": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lokasi anda digunakan untuk ramalan tempatan. Anda juga boleh memilih bandar secara manual."
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Геопозиция нужна для прогноза рядом с вами. Можно выбрать город вручную."
           }
         },
-        "da": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Din lokalitet bruges til den lokale vejrudsigt. Du kan også vælge en by manuelt."
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vaša poloha sa používa na miestnu predpoveď počasia. Mesto si môžete vybrať aj ručne."
           }
         },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Геопозиція потрібна для місцевого прогнозу погоди. Місто також можна вибрати вручну."
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din plats används för den lokala prognosen. Du kan också välja en stad manuellt."
           }
         },
-        "nb": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Posisjonen din brukes til det lokale værvarselet. Du kan også velge en by manuelt."
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ใช้ตำแหน่งของคุณเพื่อพยากรณ์อากาศในพื้นที่ คุณสามารถเลือกเมืองด้วยตนเองได้เช่นกัน"
           }
         },
-        "hu": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A helyi előrejelzéshez az Ön tartózkodási helyét használjuk. A várost kézzel is kiválaszthatja."
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konumunuz yerel hava tahmini için kullanılır. Şehri kendiniz de seçebilirsiniz."
           }
         },
-        "el": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Η τοποθεσία σας χρησιμοποιείται για την τοπική πρόγνωση. Μπορείτε επίσης να επιλέξετε πόλη χειροκίνητα."
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Геопозиція потрібна для місцевого прогнозу погоди. Місто також можна вибрати вручну."
           }
         },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sijaintiasi käytetään paikalliseen sääennusteeseen. Voit valita kaupungin myös itse."
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vị trí của bạn được dùng để dự báo thời tiết địa phương. Bạn cũng có thể tự chọn thành phố."
           }
         },
-        "hr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tvoja lokacija služi za lokalnu prognozu. Grad možeš odabrati i ručno."
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用你的位置来显示当地天气预报。你也可以手动选择城市。"
           }
         },
-        "sk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vaša poloha sa používa na miestnu predpoveď počasia. Mesto si môžete vybrať aj ručne."
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用你的位置來顯示當地天氣預報。你也可以手動選擇城市。"
           }
         }
       }
     }
   },
-  "version": "1.0"
+  "version" : "1.0"
 }

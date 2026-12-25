@@ -4,9 +4,9 @@ Pixel Weather turns the next 24 hours of weather into an animated pixel art land
 
 The app runs on iOS 17 or later. It uses Swift and SwiftUI, fetches forecasts directly from Open-Meteo, and saves the latest forecast on your iPhone for offline use.
 
-| Tokyo | Current location in San Francisco | Offline forecast |
+| Midday in Tokyo | Sunset in San Francisco | Offline forecast at midnight |
 |---|---|---|
-| ![Tokyo forecast](Report/compact.png) | ![San Francisco forecast](Report/large.png) | ![Saved forecast](Report/offline.png) |
+| ![Tokyo's sunny forecast with sunlight reflecting on the lake](Report/compact.png) | ![San Francisco at sunset with the current location selected](Report/large.png) | ![Moonlight on the lake in Tokyo with midnight selected in the saved forecast](Report/offline.png) |
 
 ## Run the app
 
@@ -49,6 +49,6 @@ The app stores the latest forecast, timestamp, and location in a protected file 
 
 On a Mac with Xcode and Node.js installed, run `Tests/check.sh` from the repository root. It checks localization coverage, time and unit formats, daylight saving transitions, and cached forecast behavior.
 
-The original prototype is kept locally in `design/` and excluded from Git. When present, the script also compares astronomical events and individual pixels against the prototype. It writes the results to `build/reference/`. In this mode, `Tests/check.sh --icon` regenerates the icon from the summer scene, and `node Tests/reference.mjs --assets` regenerates the terrain and artwork resources.
+The original prototype is kept locally in `design/` and excluded from Git. When present, the script also compares astronomical events and individual pixels against the prototype and the [updated lake reflections](Tests/Reflections). It writes the results to `build/reference/`. In this mode, `Tests/check.sh --icon` regenerates both the app icon and the in-app emblem from the summer scene, and `node Tests/reference.mjs --assets` regenerates the terrain and artwork resources.
 
 For the UI test, select an iPhone simulator with an English or Russian system interface and press **⌘U** in Xcode. The test resets location permission for Pixel Weather in the simulator, searches for Tokyo, and loads a live forecast. It checks playback, scrubbing, event selection, an offline restart, and switches from English to Arabic and Russian. The simulator-only test flags are excluded from device builds.
