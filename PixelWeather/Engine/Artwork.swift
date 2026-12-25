@@ -84,6 +84,9 @@ struct Artwork: Decodable {
       }
       for k in 0..<3 { channels.append(mix(channels[30 + k], [255, 223, 153][k], glow).rounded()) }
     }
+    #if CHECKS
+      precondition(channels.count % 3 == 0 && channels.allSatisfy { (0...255).contains($0) })
+    #endif
     let rgb = stride(from: 0, to: channels.count, by: 3).map { i -> UInt32 in
       let r = UInt32(channels[i])
       let g = UInt32(channels[i + 1])

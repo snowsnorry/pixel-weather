@@ -8,22 +8,27 @@ func save(_ bytes: [UInt32], _ name: String) {
   precondition(CGImageDestinationFinalize(out))
 }
 
+func readPixels(_ path: String, height: Int) -> [UInt32] {
+  let url = URL(fileURLWithPath: path)
+  let source = CGImageSourceCreateWithURL(url as CFURL, nil)!
+  let image = CGImageSourceCreateImageAtIndex(source, 0, nil)!
+  precondition(image.width == 276 && image.height == height)
+  var rows = [UInt32](repeating: 0, count: image.width * image.height)
+  rows.withUnsafeMutableBytes { bytes in
+    let ctx = CGContext(
+      data: bytes.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+      bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+  }
+  return rows
+}
+
 // Only the lit, unfrozen lake differs from the archived design. Keep the
 // original comparison everywhere else and use native snapshots for those rows.
 func referencePixels(_ original: [UInt32], for name: String) -> [UInt32] {
   guard ["day", "night", "sunset", "fog"].contains(name) else { return original }
-  let url = URL(fileURLWithPath: "Tests/Reflections/\(name).png")
-  let source = CGImageSourceCreateWithURL(url as CFURL, nil)!
-  let lake = CGImageSourceCreateImageAtIndex(source, 0, nil)!
-  precondition(lake.width == 276 && lake.height == 74)
-  var rows = [UInt32](repeating: 0, count: lake.width * lake.height)
-  rows.withUnsafeMutableBytes { bytes in
-    let ctx = CGContext(
-      data: bytes.baseAddress, width: lake.width, height: lake.height, bitsPerComponent: 8,
-      bytesPerRow: lake.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    ctx.draw(lake, in: CGRect(x: 0, y: 0, width: lake.width, height: lake.height))
-  }
+  let rows = readPixels("Tests/Reflections/\(name).png", height: 74)
   return original.dropLast(rows.count) + rows
 }
 
@@ -38,65 +43,35 @@ struct Example: Decodable {
     checkAdaptiveScene()
     checkSkyArcs()
     checkLakeContinuity()
-    if let data = try? Data(contentsOf: URL(fileURLWithPath: "build/live.json")) {
-      let place = Place(name: "Prague", latitude: 50.08, longitude: 14.42)
-      let raw = try JSONSerialization.jsonObject(with: data) as! [String: Any]
-      let now = (raw["current"] as! [String: Any])["time"] as! Double
-      let forecast = try WeatherAPI.decode(data, place: place, now: now)
-      precondition(forecast.window(at: now).count == 24)
-      precondition(forecast.window(at: now + 5 * 86400).isEmpty)
-      try JSONEncoder().encode(forecast).write(to: URL(fileURLWithPath: "build/cached.json"))
+    try checkForecast("Tests/Reference/forecast.json")
+    if FileManager.default.fileExists(atPath: "build/live.json") {
+      try checkForecast("build/live.json")
     }
-    guard CommandLine.arguments.contains("--compare-design") else {
-      print("Skipping prototype comparisons because design/ is not present.")
-      return
-    }
-    let root = URL(fileURLWithPath: "build/reference")
+    let root = URL(fileURLWithPath: "Tests/Reference")
     let samples = try JSONDecoder().decode(
       [Example].self, from: Data(contentsOf: root.appendingPathComponent("cases.json")))
-    struct CalendarDay: Decodable { let start: Double, phase: Int, events: [Example.Event] }
-    let year = try JSONDecoder().decode(
-      [CalendarDay].self, from: Data(contentsOf: root.appendingPathComponent("year.json")))
-    var maxError = 0.0
-    var total = 0
-    var phases = Set<Int>()
-    for day in year {
-      let sky = Astronomy(
-        start: day.start, end: day.start + 23 * 3600, latitude: 57.5, longitude: -4.76667)
-      phases.insert(sky.phase)
-      precondition(sky.phase == day.phase)
-      precondition(
-        sky.events.count == day.events.count,
-        "Event count at \(day.start): \(sky.events) vs \(day.events)")
-      for (a, b) in zip(sky.events, day.events) {
-        total += 1
-        maxError = max(maxError, abs(a.time - b.time))
-        precondition(a.kind.rawValue == b.label && maxError < 1, "Event mismatch at \(a) vs \(b)")
-      }
-    }
-    precondition(phases.count == 8)
-    print(
-      "Checked \(year.count) days, \(total) events, \(phases.count) moon phases. Largest error: \(maxError) s"
-    )
+    precondition(
+      Set(samples.map(\.name)) == [
+        "day", "night", "snow", "ice", "sunset", "rain", "fog", "storm", "cloud", "moon",
+      ])
+    try checkYear(root.appendingPathComponent("year.json"))
+    checkSeasons()
     let original = Landscape()
     for c in samples {
       var w = Blend()
       w.add(c.kind, weight: 1, wet: c.kind == .snow ? 0.46 : c.kind == .rain ? 0.58 : 1)
       let frame = Frame(moment: c.moment, phase: c.phase, weather: w, frozen: c.frozen, wind: 7)
       let pixels = original.render(frame)
-      let ref = try Data(contentsOf: root.appendingPathComponent(c.name + ".rgb"))
-      let rgb = stride(from: 0, to: ref.count, by: 3).map { i -> UInt32 in
-        let a = UInt32(ref[i])
-        let b = UInt32(ref[i + 1])
-        let d = UInt32(ref[i + 2])
-        return a | (b << 8) | (d << 16) | 0xff00_0000
-      }
+      let rgb = readPixels("Tests/Reference/\(c.name).png", height: 216)
       let expected = referencePixels(rgb, for: c.name)
       precondition(expected.count == pixels.rgba.count)
       let count = zip(expected, pixels.rgba).filter(!=).count
       let sky = Astronomy(
         start: c.start, end: c.start + 23 * 3600, latitude: 57.5, longitude: -4.76667)
-      precondition(count == 0 && sky.phase == c.phase)
+      save(rgb, c.name + "-design")
+      save(pixels.rgba, c.name + "-swift")
+      precondition(count == 0, "\(c.name): \(count) differing pixels")
+      precondition(sky.phase == c.phase)
       let delta = c.events.map { event in
         sky.events.filter { $0.kind.rawValue == event.label }.map { abs($0.time - event.time) }
           .min() ?? 1e5
@@ -104,13 +79,11 @@ struct Example: Decodable {
       precondition(delta < 1 && sky.events.count == c.events.count)
       let instant = c.start + Double(c.index) * 3600
       precondition(abs(sky.at(instant).scene - c.moment.scene) < 0.001)
-      print(c.name, count, delta)
+      print("\(c.name): \(count) differing pixels, largest event error \(delta) s")
       var moving = frame
       moving.wave = 0.8
       let other = original.render(moving)
       precondition((other.rgba.suffix(276 * 74) == pixels.rgba.suffix(276 * 74)) == c.frozen)
-      save(rgb, c.name + "-design")
-      save(pixels.rgba, c.name + "-swift")
       if c.name == "day" && CommandLine.arguments.contains("--icon") {
         let ctx = CGContext(
           data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 4096,
@@ -130,6 +103,21 @@ struct Example: Decodable {
       }
     }
   }
+}
+
+func checkForecast(_ path: String) throws {
+  struct Response: Decodable {
+    struct Current: Decodable { let time: Double }
+    let current: Current
+  }
+  let data = try Data(contentsOf: URL(fileURLWithPath: path))
+  let place = Place(name: "Prague", latitude: 50.08, longitude: 14.42)
+  let now = try JSONDecoder().decode(Response.self, from: data).current.time
+  let forecast = try WeatherAPI.decode(data, place: place, now: now)
+  precondition(forecast.window(at: now).count == 24)
+  precondition(forecast.window(at: now + 5 * 86400).isEmpty)
+  try JSONEncoder().encode(forecast).write(to: URL(fileURLWithPath: "build/cached.json"))
+  print("Verified forecast decoding and expiry for", path)
 }
 
 func checkHours() throws {

@@ -47,8 +47,11 @@ The app stores the latest forecast, timestamp, and location in a protected file 
 
 ## Tests
 
-On a Mac with Xcode and Node.js installed, run `Tests/check.sh` from the repository root. It checks localization coverage, time and unit formats, daylight saving transitions, and cached forecast behavior.
+On a Mac with Xcode installed, run `Tests/check.sh` from the repository root. The Swift checks run offline and cover localization, time and unit formats, daylight saving transitions, forecast caching, and the landscape renderer.
 
-The original prototype is kept locally in `design/` and excluded from Git. When present, the script also compares astronomical events and individual pixels against the prototype and the [updated lake reflections](Tests/Reflections). It writes the results to `build/reference/`. In this mode, `Tests/check.sh --icon` regenerates both the app icon and the in-app emblem from the summer scene, and `node Tests/reference.mjs --assets` regenerates the terrain and artwork resources.
+The [reference data](Tests/Reference) includes 2,500 astronomical events for 2026 and ten frames from the original prototype. The tests compare every pixel, using [updated lake reflections](Tests/Reflections) for the water in four scenes. They write comparison images to `build/reference/` and leave the reference files unchanged.
+
+- Run `Tests/check.sh --icon` to regenerate the app icon and the in-app emblem from the summer scene.
+- Run `swift Tests/Localizations.swift path/to/PixelWeather.app` to compare a built app's translations with the source catalogs.
 
 For the UI test, select an iPhone simulator with an English or Russian system interface and press **⌘U** in Xcode. The test resets location permission for Pixel Weather in the simulator, searches for Tokyo, and loads a live forecast. It checks playback, scrubbing, event selection, an offline restart, and switches from English to Arabic and Russian. The simulator-only test flags are excluded from device builds.

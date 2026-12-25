@@ -36,7 +36,7 @@ The Arabic interface reads right to left. The timeline advances from left to rig
 
 ## Verification
 
-- `Tests/check.sh` checks Swift localization keys against the catalogs, verifies translation coverage, and tests system formats, daylight saving transitions, and cached forecasts. With the local `design/` directory present, it also compares rendered frames with the prototype.
-- `node Tests/localizations.mjs build/Xcode/Build/Products/Release-iphoneos/PixelWeather.app` compares the compiled translations with the source catalogs. All 67 interface strings and the location permission message matched in each of the 31 localizations. We repeated this check after unpacking the IPA.
+- `Tests/check.sh` checks Swift localization keys against the catalogs, verifies translation coverage, and tests system formats, daylight saving transitions, and cached forecasts. It also compares rendered frames with the [reference images](../Tests/Reference).
+- `swift Tests/Localizations.swift build/Xcode/Build/Products/Release-iphoneos/PixelWeather.app` compares the compiled translations with the source catalogs. All 67 interface strings and the location permission message matched in each of the 31 localizations. We repeated this check after unpacking the IPA.
 - Simulator tests covered city search, playback, scrubbing, event selection, offline use, and language changes. City names depend on Apple and [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api). A cached name may remain visible until the localized name loads.
 - Third-party license notices remain in English. Native speakers have yet to review all translations.
