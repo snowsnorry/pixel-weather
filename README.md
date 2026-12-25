@@ -16,7 +16,7 @@ Open Pixel Weather once and choose a city or allow location access. Touch and ho
 
 The small widget shows current conditions. The medium widget adds the next four hours, with more squares for warmer hours. The large widget shows six hours, upcoming solar events, and wind. The examples above use sample forecasts.
 
-On the **large widget**, tap any hour to preview its landscape, temperature, conditions, and wind without opening the app. The selected time appears beside the city. Tap another hour to compare, or tap the highlighted hour again to return to current conditions. The widget also returns to current conditions when the hour or forecast changes.
+Tap any of the **four rows on the right of the medium widget** or **six hours along the bottom of the large widget** to preview the landscape, temperature, and conditions without opening the app. The large widget also shows the selected time beside the city and updates the wind. Each size keeps its own selection. Tap another hour to compare, or tap the highlighted hour again to return to current conditions. The widget also returns to current conditions when the hour or forecast changes.
 
 Each tap animates the landscape for two seconds. The light shifts toward the selected hour while smoke rises, reflections ripple, and rain or snow falls when forecast. The landscape freezes on the last frame, keeping the smoke, ripples, and precipitation in place. Reduce Motion skips the sequence. The iOS 27 simulator also uses a static update to avoid a SpringBoard animation freeze.
 

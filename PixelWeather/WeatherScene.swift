@@ -61,13 +61,13 @@ struct WidgetMotion {
   let finalMotion: SceneMotion
 
   @MainActor
-  init?(day: Day, from start: Int, to end: Int, size: CGSize) {
-    guard size.width > 0, size.height > 0 else { return nil }
-    let scale = size.width / 338
-    let pixel = size.width / 276
+  init?(day: Day, from start: Int, to end: Int, size: CGSize, family: WeatherWidget.Size = .large) {
+    guard family != .small, size.width > 0, size.height > 0 else { return nil }
+    let layout = WidgetSceneLayout(size: size, family: family)
+    let pixel = layout.canvasSize.width / 276
     let grid = SceneGrid(
-      height: Int(ceil((size.height - 88 * scale) / pixel)),
-      header: Int(ceil(30 * scale / pixel)))
+      height: Int(ceil(layout.canvasSize.height / pixel)),
+      header: Int(ceil(layout.headerHeight / pixel)))
     let width = 276
     let length = width * grid.height
     let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!

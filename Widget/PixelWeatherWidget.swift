@@ -1,6 +1,16 @@
 import SwiftUI
 import WidgetKit
 
+private extension WeatherWidget.Size {
+  init(_ family: WidgetFamily) {
+    switch family {
+    case .systemMedium: self = .medium
+    case .systemLarge: self = .large
+    default: self = .small
+    }
+  }
+}
+
 private struct WeatherEntry: TimelineEntry {
   let date: Date
   let day: Day?
@@ -31,13 +41,12 @@ private struct WeatherProvider: TimelineProvider {
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<WeatherEntry>) -> Void) {
     Task {
+      let size = WeatherWidget.Size(context.family)
       let source = WidgetForecast.shared
       let start = Date.now.timeIntervalSince1970
       let cached = source?.latest(in: cache)
       let fetched: Forecast?
-      if context.family == .systemLarge,
-        SelectForecastHour.selection?.isRecent(for: cached, at: start) == true
-      {
+      if SelectForecastHour.selection(for: size)?.isRecent(for: cached, at: start) == true {
         fetched = cached
       } else {
         fetched = await source?.refreshed(at: start, cache: cache, load: WeatherAPI.load)
@@ -49,12 +58,12 @@ private struct WeatherProvider: TimelineProvider {
           && (fetched?.fetched ?? 0) >= (current?.forecast?.fetched ?? 0)
         ? fetched : current?.latest(in: cache)
       let now = Date.now.timeIntervalSince1970
-      let selection = context.family == .systemLarge ? SelectForecastHour.selection : nil
+      let selection = SelectForecastHour.selection(for: size)
       var entries = WidgetForecast.entries(for: data, at: now).map {
         entry in
         WeatherEntry(
           date: Date(timeIntervalSince1970: entry.time), day: entry.day, place: current?.place,
-          selectedIndex: entry.day.flatMap { selection?.index(in: $0) } ?? 0)
+          selectedIndex: entry.day.flatMap { selection?.index(in: $0, limit: size.hourCount) } ?? 0)
       }
       if let selection, selection.isRecent(for: data, at: now),
         let entry = entries.first, let day = entry.day
@@ -62,7 +71,7 @@ private struct WeatherProvider: TimelineProvider {
         let origin = day.samples.firstIndex { $0.time == selection.previousTime } ?? 0
         if origin != entry.selectedIndex {
           entries[0].motion = await WidgetMotion(
-            day: day, from: origin, to: entry.selectedIndex, size: context.displaySize)
+            day: day, from: origin, to: entry.selectedIndex, size: context.displaySize, family: size)
         }
       }
       let next = max(now + 900, (data?.fetched ?? now) + WidgetForecast.refreshInterval)
@@ -75,15 +84,8 @@ private struct WeatherEntryView: View {
   let entry: WeatherEntry
   @Environment(\.widgetFamily) private var family
 
-  private var size: WeatherWidget.Size {
-    switch family {
-    case .systemMedium: return .medium
-    case .systemLarge: return .large
-    default: return .small
-    }
-  }
-
   var body: some View {
+    let size = WeatherWidget.Size(family)
     Group {
       if let day = entry.day {
         let widget = WeatherWidget(
@@ -91,7 +93,7 @@ private struct WeatherEntryView: View {
         #if targetEnvironment(simulator)
           // SpringBoard in the iOS 27 simulator can freeze the first animation
           // frame until the next tap. Keep the final state readable there.
-          if #available(iOS 27, *), size == .large {
+          if #available(iOS 27, *), size != .small {
             widget.id(entry.selectedIndex).transition(.identity)
               .animation(nil, value: entry.selectedIndex)
           } else {

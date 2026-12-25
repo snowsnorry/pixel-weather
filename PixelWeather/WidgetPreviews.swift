@@ -79,6 +79,9 @@
       #Preview("Medium", traits: .sizeThatFitsLayout) {
         WidgetPreview(example: .rain, size: .medium)
       }
+      #Preview("Medium · Selected hour", traits: .sizeThatFitsLayout) {
+        WidgetPreview(example: .sunset, size: .medium, selectedIndex: 3)
+      }
       #Preview("Large", traits: .sizeThatFitsLayout) {
         WidgetPreview(example: .sunset, size: .large)
       }

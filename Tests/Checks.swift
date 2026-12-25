@@ -276,6 +276,8 @@ func checkWidgetForecast() async throws {
     let tap = WidgetHour(time: current.samples[i].time, tapped: now)
     let restored = try JSONDecoder().decode(WidgetHour.self, from: JSONEncoder().encode(tap))
     precondition(restored.index(in: current) == i)
+    precondition(restored.index(in: current, limit: 4) == (i <= 4 ? i : 0))
+    precondition(restored.index(in: current, limit: 0) == 0)
     precondition(restored.index(in: entries[1].day!) == 0)
     precondition(restored.isRecent(for: data, at: now + 1))
     precondition(!restored.isRecent(for: data, at: now + 60))

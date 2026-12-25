@@ -6,43 +6,52 @@ import SwiftUI
 
 /// The host supplies the bounds and clips the outer corners.
 struct WeatherWidget: View {
-  enum Size { case small, medium, large }
+  enum Size {
+    case small, medium, large
+
+    var hourCount: Int {
+      switch self {
+      case .small: 0
+      case .medium: 4
+      case .large: 6
+      }
+    }
+  }
   let day: Day
   let size: Size
   var selectedIndex = 0
   var motion: WidgetMotion?
 
   var body: some View {
-    let index = size == .large ? selectedIndex : 0
+    let index = (0...size.hourCount).contains(selectedIndex) && selectedIndex < day.samples.count
+      ? selectedIndex : 0
     let frame = day.frame(at: Double(index))
     let sample = day.samples[index]
     let palette = Palette(frame, sample.kind)
     GeometryReader { geometry in
-      let width = geometry.size.width
-      let height = geometry.size.height
-      let scale = size == .small ? width / 158 : width / 338
+      let layout = WidgetSceneLayout(size: geometry.size, family: size)
+      let scale = layout.scale
+      let landscape = WidgetLandscape(
+        day: day, sample: sample, frame: frame, palette: palette, layout: layout,
+        motion: size == .small ? nil : motion)
       switch size {
       case .small:
-        WidgetLandscape(
-          day: day, sample: sample, frame: frame, palette: palette, scale: scale, large: false)
+        landscape
       case .medium:
         HStack(spacing: 0) {
-          WidgetLandscape(
-            day: day, sample: sample, frame: frame, palette: palette, scale: scale, large: false
+          landscape.frame(width: layout.canvasSize.width)
+          HourlyOutlook(
+            day: day, palette: palette, scale: scale, size: size, selectedTime: sample.time
           )
-          .frame(width: height)
-          HourlyOutlook(day: day, palette: palette, scale: scale, vertical: true)
-            .padding(.horizontal, 15 * scale)
-            .padding(.vertical, 11 * scale)
+          .padding(.horizontal, 6 * scale)
+          .padding(.vertical, 7 * scale)
         }
       case .large:
         ZStack(alignment: .bottom) {
-          WidgetLandscape(
-            day: day, sample: sample, frame: frame, palette: palette, scale: scale, large: true,
-            motion: motion)
+          landscape
           VStack(spacing: 10 * scale) {
             HourlyOutlook(
-              day: day, palette: palette, scale: scale, vertical: false, selectedTime: sample.time
+              day: day, palette: palette, scale: scale, size: size, selectedTime: sample.time
             )
             .frame(height: 60 * scale)
             Rectangle().fill(palette.accent.opacity(0.28)).frame(height: 1)
@@ -59,8 +68,27 @@ struct WeatherWidget: View {
   }
 }
 
+// The motion bitmaps and the resting canvas must share the same crop and pixel grid.
+struct WidgetSceneLayout {
+  let family: WeatherWidget.Size
+  let scale: CGFloat, visibleHeight: CGFloat, headerHeight: CGFloat, canvasSize: CGSize
+
+  init(size: CGSize, family: WeatherWidget.Size) {
+    self.family = family
+    let large = family == .large
+    scale = size.width / (family == .small ? 158 : 338)
+    visibleHeight = large ? size.height - 110 * scale : size.height
+    headerHeight = (large ? 30 : 49) * scale
+    canvasSize = CGSize(
+      width: family == .medium ? size.height : size.width,
+      height: visibleHeight + (large ? 22 : 12) * scale)
+  }
+}
+
 private struct WidgetLandscape: View {
-  let day: Day, sample: Sample, frame: Frame, palette: Palette, scale: CGFloat, large: Bool
+  let day: Day, sample: Sample, frame: Frame, palette: Palette, layout: WidgetSceneLayout
+  private var large: Bool { layout.family == .large }
+  private var scale: CGFloat { layout.scale }
   var motion: WidgetMotion?
   @Environment(\.locale) private var locale
 
@@ -68,7 +96,7 @@ private struct WidgetLandscape: View {
 
   private func still(_ state: SceneMotion? = nil) -> WeatherScene {
     WeatherScene(
-      frame: frame, base: palette.base, headerHeight: (large ? 30 : 49) * scale,
+      frame: frame, base: palette.base, headerHeight: layout.headerHeight,
       still: true, stillMotion: state)
   }
 
@@ -76,14 +104,12 @@ private struct WidgetLandscape: View {
     let selected = sample.time != day.samples[0].time
     let reading = DisplayPreferences.temperature(sample.temperature, locale: locale)
     let inset = (large ? 19 : 13) * scale
-    GeometryReader { geometry in
-      let height = geometry.size.height
-      let sceneHeight = large ? height - 110 * scale : height
+    GeometryReader { _ in
       let key = selected ? sample.time : 0
       ZStack(alignment: .top) {
         // Crop the foreground, keeping the skyline clear of the header.
         ZStack {
-          if large && !reduced {
+          if layout.family != .small && !reduced {
             if let motion {
               Image(decorative: motion.images[0], scale: 1).resizable().interpolation(.none)
                 .id(key)
@@ -124,8 +150,8 @@ private struct WidgetLandscape: View {
               ? nil : .linear(duration: 0.06).delay(WidgetMotion.duration - 0.08),
             value: key)
         }
-        .frame(height: sceneHeight + (large ? 22 : 12) * scale)
-        .frame(height: sceneHeight, alignment: .top)
+        .frame(height: layout.canvasSize.height)
+        .frame(height: layout.visibleHeight, alignment: .top)
         .clipped()
         .accessibilityHidden(true)
         .overlay(alignment: .bottom) {
@@ -147,7 +173,7 @@ private struct WidgetLandscape: View {
             HStack(spacing: 7 * scale) {
               Text(day.data.place.name).font(
                 .system(size: (large ? 21 : 15) * scale, weight: .semibold))
-              if selected {
+              if selected && large {
                 Text(day.data.clock(sample.time, locale: locale))
                   .font(.system(size: 15 * scale, weight: .semibold))
                   .layoutPriority(1)
@@ -174,12 +200,12 @@ private struct WidgetLandscape: View {
 }
 
 private struct HourlyOutlook: View {
-  let day: Day, palette: Palette, scale: CGFloat, vertical: Bool
-  var selectedTime: Double?
+  let day: Day, palette: Palette, scale: CGFloat, size: WeatherWidget.Size, selectedTime: Double
+  private var vertical: Bool { size == .medium }
   @Environment(\.locale) private var locale
 
   var body: some View {
-    let hours = day.samples.dropFirst().prefix(vertical ? 4 : 6)
+    let hours = day.samples.dropFirst().prefix(size.hourCount)
     let temperatures = hours.map(\.temperature)
     let low = temperatures.min() ?? 0
     let range = max(1, (temperatures.max() ?? 0) - low)
@@ -223,32 +249,30 @@ private struct HourlyOutlook: View {
             .font(.system(size: 15 * scale, weight: .semibold))
             .frame(width: vertical ? 33 * scale : nil, alignment: .trailing)
         }
+        .padding(.horizontal, vertical ? 9 * scale : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
           if selected {
             RoundedRectangle(cornerRadius: 9 * scale)
               .fill(palette.accent.opacity(0.18))
               .strokeBorder(palette.accent, lineWidth: 1)
-              .padding(.horizontal, 2 * scale).padding(.vertical, -5 * scale)
+              .padding(.horizontal, vertical ? 0 : 2 * scale)
+              .padding(.vertical, (vertical ? 1 : -5) * scale)
           }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         #if WIDGET
-          if vertical {
+          Button(intent: SelectForecastHour(
+            time: selected ? 0 : sample.time, previousTime: selectedTime, medium: vertical)
+          ) {
             column
-          } else {
-            Button(intent: SelectForecastHour(
-              time: selected ? 0 : sample.time, previousTime: selectedTime)
-            ) {
-              column
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(label)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .accessibilityHint(selected ? String(localized: "Now") : "")
           }
+          .buttonStyle(.plain)
+          .accessibilityLabel(label)
+          .accessibilityAddTraits(selected ? .isSelected : [])
+          .accessibilityHint(selected ? String(localized: "Now") : "")
         #else
           column
         #endif

@@ -58,7 +58,13 @@ struct WidgetForecast: Codable {
   }
 
   func write(to file: URL) throws {
-    try JSONEncoder().encode(self).write(to: file, options: [.atomic, .completeFileProtection])
+    #if CHECKS && os(macOS)
+      // The command-line test host can't set iOS file protection on its temporary files.
+      let options: Data.WritingOptions = .atomic
+    #else
+      let options: Data.WritingOptions = [.atomic, .completeFileProtection]
+    #endif
+    try JSONEncoder().encode(self).write(to: file, options: options)
   }
 
   func latest(in cache: URL) -> Forecast? {
@@ -111,12 +117,12 @@ struct WidgetHour: Codable {
     return tapped >= data.fetched && (0..<60).contains(now - tapped)
   }
 
-  func index(in day: Day) -> Int {
+  func index(in day: Day, limit: Int = 6) -> Int {
     let now = day.samples[0].time
     guard day.data.fetched <= tapped, now >= tapped,
       now - tapped < WidgetForecast.refreshInterval,
       !day.data.hours.contains(where: { $0.time > tapped && $0.time <= now })
     else { return 0 }
-    return day.samples.dropFirst().prefix(6).firstIndex { $0.time == time } ?? 0
+    return day.samples.dropFirst().prefix(limit).firstIndex { $0.time == time } ?? 0
   }
 }

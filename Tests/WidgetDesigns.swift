@@ -5,7 +5,8 @@ import SwiftUI
 struct WidgetDesigns {
   @MainActor static func main() {
     checkMotion()
-    checkSettledLandscape()
+    checkSettledLandscape(.large, transitions: [(0, 5), (5, 4), (4, 0)])
+    checkSettledLandscape(.medium, transitions: [(0, 1), (1, 2), (2, 3), (3, 4), (4, 0)])
     render(
       "Report/Widgets.png", side: 158, locale: "en_GB",
       first: .day, second: .night, medium: .winter, large: .sunset)
@@ -23,25 +24,45 @@ struct WidgetDesigns {
     .background(Color(hex: 0xe7ebef))
     .environment(\.locale, Locale(identifier: "en_GB"))
     save(comparison, to: "build/WidgetSelection.png")
+    let rows = VStack(spacing: 18) {
+      ForEach(0...4, id: \.self) { index in
+        WidgetPreview(example: .sunset, size: .medium, selectedIndex: index)
+      }
+    }
+    .padding(24)
+    .background(Color(hex: 0xe7ebef))
+    .environment(\.locale, Locale(identifier: "en_GB"))
+    save(rows, to: "build/MediumSelection.png")
   }
 
-  @MainActor static func checkSettledLandscape() {
+  @MainActor static func checkSettledLandscape(
+    _ family: WeatherWidget.Size, transitions: [(Int, Int)]
+  ) {
     let day = pragueEvening()
-    let size = CGSize(width: 338, height: 353)
+    let medium = family == .medium
+    let size = CGSize(width: 338, height: medium ? 158 : 353)
+    let canvas = medium ? CGSize(width: 158, height: 170) : CGSize(width: 338, height: 265)
     func snapshot(_ view: some View) -> Data {
       let renderer = ImageRenderer(
-        content: view.frame(width: size.width, height: size.height, alignment: .top))
+        content: view.frame(width: size.width, height: size.height, alignment: .topLeading))
       renderer.scale = 3
       let image = renderer.cgImage!
-      // Exclude the widget's header and footer gradients.
+      // Exclude the header, footer and the medium widget's hourly rows.
       let bytes = image.dataProvider!.data! as Data
-      return bytes.subdata(in: (300 * image.bytesPerRow)..<(570 * image.bytesPerRow))
+      var result = Data()
+      for y in (medium ? 180..<470 : 300..<570) {
+        let start = y * image.bytesPerRow
+        result.append(bytes[start..<(start + Int(canvas.width) * 3 * image.bitsPerPixel / 8)])
+      }
+      return result
     }
 
     // Replay the full sequence independently, including its last tick. The
     // settled widget must show that exact pose even on a return to "now".
-    for (from, to) in [(0, 5), (5, 4), (4, 0)] {
-      let sequence = WidgetMotion(day: day, from: from, to: to, size: size)!
+    for (from, to) in transitions {
+      let sequence = WidgetMotion(day: day, from: from, to: to, size: size, family: family)!
+      precondition(sequence.images.count == 24)
+      precondition(sequence.images[0].height == Int(ceil(canvas.height * 276 / canvas.width)))
       checkTransitionFrames(sequence)
       var state = SceneMotion()
       for i in 0..<WidgetMotion.count {
@@ -52,12 +73,15 @@ struct WidgetDesigns {
       let frame = day.frame(at: Double(to))
       let expected = WeatherScene(
         frame: frame, base: Palette(frame, day.samples[to].kind).base,
-        headerHeight: 30, still: true, stillMotion: state
-      ).frame(height: size.height - 88)
-      let widget = WeatherWidget(day: day, size: .large, selectedIndex: to, motion: sequence)
+        headerHeight: medium ? 49 : 30, still: true, stillMotion: state
+      )
+      .frame(width: canvas.width, height: canvas.height)
+      .frame(height: medium ? 158 : 243, alignment: .top)
+      .clipped()
+      let widget = WeatherWidget(day: day, size: family, selectedIndex: to, motion: sequence)
       let resting = snapshot(widget)
       precondition(resting == snapshot(expected))
-      let initial = snapshot(WeatherWidget(day: day, size: .large, selectedIndex: to))
+      let initial = snapshot(WeatherWidget(day: day, size: family, selectedIndex: to))
       precondition(resting != initial)
     }
   }
