@@ -1,34 +1,522 @@
 // !$*UTF8*$!
 {
- archiveVersion = 1;
- classes = {};
- objectVersion = 77;
- objects = {
-AAAAAAAAAAAAAAAAAAAAAA14 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAA15; buildPhases = (AAAAAAAAAAAAAAAAAAAAAA16,AAAAAAAAAAAAAAAAAAAAAA1d,); dependencies = (AAAAAAAAAAAAAAAAAAAAAA17,); fileSystemSynchronizedGroups = (AAAAAAAAAAAAAAAAAAAAAA18,); name = PixelWeatherUITests; productName = PixelWeatherUITests; productReference = AAAAAAAAAAAAAAAAAAAAAA19; productType = "com.apple.product-type.bundle.ui-testing"; };
-AAAAAAAAAAAAAAAAAAAAAA15 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAA1a,AAAAAAAAAAAAAAAAAAAAAA1b,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
-AAAAAAAAAAAAAAAAAAAAAA16 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-AAAAAAAAAAAAAAAAAAAAAA1d = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-AAAAAAAAAAAAAAAAAAAAAA17 = {isa = PBXTargetDependency; target = AAAAAAAAAAAAAAAAAAAAAAA1; targetProxy = AAAAAAAAAAAAAAAAAAAAAA1c;};
-AAAAAAAAAAAAAAAAAAAAAA18 = {isa = PBXFileSystemSynchronizedRootGroup; path = PixelWeatherUITests; sourceTree = "<group>"; };
-AAAAAAAAAAAAAAAAAAAAAA19 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = PixelWeatherUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-AAAAAAAAAAAAAAAAAAAAAA1c = {isa = PBXContainerItemProxy; containerPortal = AAAAAAAAAAAAAAAAAAAAAAA0; proxyType = 1; remoteGlobalIDString = AAAAAAAAAAAAAAAAAAAAAAA1; remoteInfo = PixelWeather; };
-AAAAAAAAAAAAAAAAAAAAAA1a = {isa = XCBuildConfiguration; name = Debug; buildSettings = {CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = YDNG3534J9; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = com.olegphilippov.PixelWeatherUITests; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = 1; TEST_TARGET_NAME = PixelWeather; }; };
-AAAAAAAAAAAAAAAAAAAAAA1b = {isa = XCBuildConfiguration; name = Release; buildSettings = {CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = YDNG3534J9; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = com.olegphilippov.PixelWeatherUITests; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = 1; TEST_TARGET_NAME = PixelWeather; }; };
- AAAAAAAAAAAAAAAAAAAAAAA0 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2720; TargetAttributes = {AAAAAAAAAAAAAAAAAAAAAAA1 = {CreatedOnToolsVersion = 27.2; ProvisioningStyle = Automatic; }; }; }; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAAAc; developmentRegion = en; knownRegions = (Base,"en","es","pt","ja","fr","de","ko","tr","zh-Hans","zh-Hant","it","ar","id","th","ru","pl","vi","nl","hi","sv","cs","ro","ms","da","uk","nb","hu","el","fi","hr","sk",); mainGroup = AAAAAAAAAAAAAAAAAAAAAAA2; productRefGroup = AAAAAAAAAAAAAAAAAAAAAAA3; projectDirPath = ""; projectRoot = ""; targets = (AAAAAAAAAAAAAAAAAAAAAAA1,AAAAAAAAAAAAAAAAAAAAAA14,); };
- AAAAAAAAAAAAAAAAAAAAAAA1 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAAAf; buildPhases = (AAAAAAAAAAAAAAAAAAAAAAA6,AAAAAAAAAAAAAAAAAAAAAAA7,AAAAAAAAAAAAAAAAAAAAAAA8,); dependencies = (); fileSystemSynchronizedGroups = (AAAAAAAAAAAAAAAAAAAAAAA4,); name = PixelWeather; productName = PixelWeather; productReference = AAAAAAAAAAAAAAAAAAAAAAA5; productType = "com.apple.product-type.application"; };
- AAAAAAAAAAAAAAAAAAAAAAA2 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAAAA4,AAAAAAAAAAAAAAAAAAAAAA18,AAAAAAAAAAAAAAAAAAAAAAA3,); sourceTree = "<group>"; };
- AAAAAAAAAAAAAAAAAAAAAAA3 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAAAA5,AAAAAAAAAAAAAAAAAAAAAA19,); name = Products; sourceTree = "<group>"; };
- AAAAAAAAAAAAAAAAAAAAAAA4 = {isa = PBXFileSystemSynchronizedRootGroup; path = PixelWeather; sourceTree = "<group>"; };
- AAAAAAAAAAAAAAAAAAAAAAA5 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = PixelWeather.app; sourceTree = BUILT_PRODUCTS_DIR; };
- AAAAAAAAAAAAAAAAAAAAAAA6 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-AAAAAAAAAAAAAAAAAAAAAAA7 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-AAAAAAAAAAAAAAAAAAAAAAA8 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
- AAAAAAAAAAAAAAAAAAAAAAAa = {isa = XCBuildConfiguration; name = Debug; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-O"; CLANG_ENABLE_MODULES = YES; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; ENABLE_TESTABILITY = YES; }; };
-AAAAAAAAAAAAAAAAAAAAAAAb = {isa = XCBuildConfiguration; name = Release; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-O"; CLANG_ENABLE_MODULES = YES; SWIFT_COMPILATION_MODE = wholemodule; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; }; };
-AAAAAAAAAAAAAAAAAAAAAAAc = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAAAa,AAAAAAAAAAAAAAAAAAAAAAAb,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
- AAAAAAAAAAAAAAAAAAAAAAAd = {isa = XCBuildConfiguration; name = Debug; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = YDNG3534J9; PRODUCT_BUNDLE_IDENTIFIER = com.olegphilippov.PixelWeather; PRODUCT_NAME = "$(TARGET_NAME)"; MARKETING_VERSION = 1.1; CURRENT_PROJECT_VERSION = 2; TARGETED_DEVICE_FAMILY = 1; SUPPORTS_MACCATALYST = NO; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Pixel Weather"; INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is used for the local forecast. You can also choose a city manually."; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; ENABLE_TESTABILITY = YES; }; };
-AAAAAAAAAAAAAAAAAAAAAAAe = {isa = XCBuildConfiguration; name = Release; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = YDNG3534J9; PRODUCT_BUNDLE_IDENTIFIER = com.olegphilippov.PixelWeather; PRODUCT_NAME = "$(TARGET_NAME)"; MARKETING_VERSION = 1.1; CURRENT_PROJECT_VERSION = 2; TARGETED_DEVICE_FAMILY = 1; SUPPORTS_MACCATALYST = NO; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Pixel Weather"; INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is used for the local forecast. You can also choose a city manually."; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; SWIFT_COMPILATION_MODE = wholemodule; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; }; };
-AAAAAAAAAAAAAAAAAAAAAAAf = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAAAd,AAAAAAAAAAAAAAAAAAAAAAAe,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
- };
- rootObject = AAAAAAAAAAAAAAAAAAAAAAA0;
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		BBBBBBBBBBBBBBBBBBBBBB01 /* PixelWeatherWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBBBB02 /* PixelWeatherWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		AAAAAAAAAAAAAAAAAAAAAA1c /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AAAAAAAAAAAAAAAAAAAAAAA0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AAAAAAAAAAAAAAAAAAAAAAA1;
+			remoteInfo = PixelWeather;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB04 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AAAAAAAAAAAAAAAAAAAAAAA0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BBBBBBBBBBBBBBBBBBBBBB05;
+			remoteInfo = PixelWeatherWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		BBBBBBBBBBBBBBBBBBBBBB03 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				BBBBBBBBBBBBBBBBBBBBBB01 /* PixelWeatherWidget.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		AAAAAAAAAAAAAAAAAAAAAA19 /* PixelWeatherUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = PixelWeatherUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AAAAAAAAAAAAAAAAAAAAAAA5 /* PixelWeather.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = PixelWeather.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BBBBBBBBBBBBBBBBBBBBBB02 /* PixelWeatherWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = PixelWeatherWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		BBBBBBBBBBBBBBBBBBBBBB06 /* PixelWeather.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PixelWeather.entitlements; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		BBBBBBBBBBBBBBBBBBBBBB07 /* Exceptions for "PixelWeather" folder in "PixelWeatherWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Assets.xcassets,
+				InfoPlist.xcstrings,
+				Panels.swift,
+				PixelWeatherApp.swift,
+				WeatherStore.swift,
+			);
+			target = BBBBBBBBBBBBBBBBBBBBBB05 /* PixelWeatherWidget */;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB08 /* Exceptions for "Widget" folder in "PixelWeatherWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = BBBBBBBBBBBBBBBBBBBBBB05 /* PixelWeatherWidget */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		AAAAAAAAAAAAAAAAAAAAAA18 /* PixelWeatherUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PixelWeatherUITests;
+			sourceTree = "<group>";
+		};
+		AAAAAAAAAAAAAAAAAAAAAAA4 /* PixelWeather */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				BBBBBBBBBBBBBBBBBBBBBB07 /* Exceptions for "PixelWeather" folder in "PixelWeatherWidget" target */,
+			);
+			path = PixelWeather;
+			sourceTree = "<group>";
+		};
+		BBBBBBBBBBBBBBBBBBBBBB09 /* Widget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				BBBBBBBBBBBBBBBBBBBBBB08 /* Exceptions for "Widget" folder in "PixelWeatherWidget" target */,
+			);
+			path = Widget;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		AAAAAAAAAAAAAAAAAAAAAAA7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB13 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		AAAAAAAAAAAAAAAAAAAAAAA2 = {
+			isa = PBXGroup;
+			children = (
+				AAAAAAAAAAAAAAAAAAAAAAA4 /* PixelWeather */,
+				BBBBBBBBBBBBBBBBBBBBBB09 /* Widget */,
+				BBBBBBBBBBBBBBBBBBBBBB06 /* PixelWeather.entitlements */,
+				AAAAAAAAAAAAAAAAAAAAAA18 /* PixelWeatherUITests */,
+				AAAAAAAAAAAAAAAAAAAAAAA3 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		AAAAAAAAAAAAAAAAAAAAAAA3 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				AAAAAAAAAAAAAAAAAAAAAAA5 /* PixelWeather.app */,
+				BBBBBBBBBBBBBBBBBBBBBB02 /* PixelWeatherWidget.appex */,
+				AAAAAAAAAAAAAAAAAAAAAA19 /* PixelWeatherUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		AAAAAAAAAAAAAAAAAAAAAA14 /* PixelWeatherUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAA15 /* Build configuration list for PBXNativeTarget "PixelWeatherUITests" */;
+			buildPhases = (
+				AAAAAAAAAAAAAAAAAAAAAA16 /* Sources */,
+				AAAAAAAAAAAAAAAAAAAAAA1d /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AAAAAAAAAAAAAAAAAAAAAA17 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				AAAAAAAAAAAAAAAAAAAAAA18 /* PixelWeatherUITests */,
+			);
+			name = PixelWeatherUITests;
+			productName = PixelWeatherUITests;
+			productReference = AAAAAAAAAAAAAAAAAAAAAA19 /* PixelWeatherUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		AAAAAAAAAAAAAAAAAAAAAAA1 /* PixelWeather */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAAAf /* Build configuration list for PBXNativeTarget "PixelWeather" */;
+			buildPhases = (
+				AAAAAAAAAAAAAAAAAAAAAAA6 /* Sources */,
+				AAAAAAAAAAAAAAAAAAAAAAA7 /* Frameworks */,
+				BBBBBBBBBBBBBBBBBBBBBB03 /* Embed App Extensions */,
+				AAAAAAAAAAAAAAAAAAAAAAA8 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BBBBBBBBBBBBBBBBBBBBBB10 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				AAAAAAAAAAAAAAAAAAAAAAA4 /* PixelWeather */,
+			);
+			name = PixelWeather;
+			productName = PixelWeather;
+			productReference = AAAAAAAAAAAAAAAAAAAAAAA5 /* PixelWeather.app */;
+			productType = "com.apple.product-type.application";
+		};
+		BBBBBBBBBBBBBBBBBBBBBB05 /* PixelWeatherWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BBBBBBBBBBBBBBBBBBBBBB11 /* Build configuration list for PBXNativeTarget "PixelWeatherWidget" */;
+			buildPhases = (
+				BBBBBBBBBBBBBBBBBBBBBB12 /* Sources */,
+				BBBBBBBBBBBBBBBBBBBBBB13 /* Frameworks */,
+				BBBBBBBBBBBBBBBBBBBBBB14 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AAAAAAAAAAAAAAAAAAAAAAA4 /* PixelWeather */,
+				BBBBBBBBBBBBBBBBBBBBBB09 /* Widget */,
+			);
+			name = PixelWeatherWidget;
+			productName = PixelWeatherWidget;
+			productReference = BBBBBBBBBBBBBBBBBBBBBB02 /* PixelWeatherWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		AAAAAAAAAAAAAAAAAAAAAAA0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				TargetAttributes = {
+					AAAAAAAAAAAAAAAAAAAAAAA1 = {
+						CreatedOnToolsVersion = 27.2;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAAAc /* Build configuration list for PBXProject "PixelWeather" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+				es,
+				pt,
+				ja,
+				fr,
+				de,
+				ko,
+				tr,
+				"zh-Hans",
+				"zh-Hant",
+				it,
+				ar,
+				id,
+				th,
+				ru,
+				pl,
+				vi,
+				nl,
+				hi,
+				sv,
+				cs,
+				ro,
+				ms,
+				da,
+				uk,
+				nb,
+				hu,
+				el,
+				fi,
+				hr,
+				sk,
+			);
+			mainGroup = AAAAAAAAAAAAAAAAAAAAAAA2;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = AAAAAAAAAAAAAAAAAAAAAAA3 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AAAAAAAAAAAAAAAAAAAAAAA1 /* PixelWeather */,
+				BBBBBBBBBBBBBBBBBBBBBB05 /* PixelWeatherWidget */,
+				AAAAAAAAAAAAAAAAAAAAAA14 /* PixelWeatherUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		AAAAAAAAAAAAAAAAAAAAAA1d /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AAAAAAAAAAAAAAAAAAAAAAA8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB14 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		AAAAAAAAAAAAAAAAAAAAAA16 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AAAAAAAAAAAAAAAAAAAAAAA6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB12 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AAAAAAAAAAAAAAAAAAAAAA17 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AAAAAAAAAAAAAAAAAAAAAAA1 /* PixelWeather */;
+			targetProxy = AAAAAAAAAAAAAAAAAAAAAA1c /* PBXContainerItemProxy */;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB10 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = BBBBBBBBBBBBBBBBBBBBBB05 /* PixelWeatherWidget */;
+			targetProxy = BBBBBBBBBBBBBBBBBBBBBB04 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		AAAAAAAAAAAAAAAAAAAAAA1a /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = YDNG3534J9;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.olegphilippov.PixelWeatherUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = PixelWeather;
+			};
+			name = Debug;
+		};
+		AAAAAAAAAAAAAAAAAAAAAA1b /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = YDNG3534J9;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.olegphilippov.PixelWeatherUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = PixelWeather;
+			};
+			name = Release;
+		};
+		AAAAAAAAAAAAAAAAAAAAAAAa /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		AAAAAAAAAAAAAAAAAAAAAAAb /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		AAAAAAAAAAAAAAAAAAAAAAAd /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = PixelWeather.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = YDNG3534J9;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pixel Weather";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is used for the local forecast. You can also choose a city manually.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.olegphilippov.PixelWeather;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		AAAAAAAAAAAAAAAAAAAAAAAe /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = PixelWeather.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = YDNG3534J9;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pixel Weather";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is used for the local forecast. You can also choose a city manually.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.olegphilippov.PixelWeather;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB15 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = PixelWeather.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = YDNG3534J9;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Widget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pixel Weather";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.olegphilippov.PixelWeather.Widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB16 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = PixelWeather.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = YDNG3534J9;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Widget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pixel Weather";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.olegphilippov.PixelWeather.Widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		AAAAAAAAAAAAAAAAAAAAAA15 /* Build configuration list for PBXNativeTarget "PixelWeatherUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AAAAAAAAAAAAAAAAAAAAAA1a /* Debug */,
+				AAAAAAAAAAAAAAAAAAAAAA1b /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AAAAAAAAAAAAAAAAAAAAAAAc /* Build configuration list for PBXProject "PixelWeather" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AAAAAAAAAAAAAAAAAAAAAAAa /* Debug */,
+				AAAAAAAAAAAAAAAAAAAAAAAb /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AAAAAAAAAAAAAAAAAAAAAAAf /* Build configuration list for PBXNativeTarget "PixelWeather" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AAAAAAAAAAAAAAAAAAAAAAAd /* Debug */,
+				AAAAAAAAAAAAAAAAAAAAAAAe /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BBBBBBBBBBBBBBBBBBBBBB11 /* Build configuration list for PBXNativeTarget "PixelWeatherWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BBBBBBBBBBBBBBBBBBBBBB15 /* Debug */,
+				BBBBBBBBBBBBBBBBBBBBBB16 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = AAAAAAAAAAAAAAAAAAAAAAA0 /* Project object */;
 }

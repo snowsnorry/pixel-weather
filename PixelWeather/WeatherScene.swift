@@ -5,26 +5,134 @@ struct WeatherScene: View {
   @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.scenePhase) private var phase
   @State private var painter = Painter()
+  var still = false
+  var stillMotion: SceneMotion?
+
   var body: some View {
-    TimelineView(.animation(minimumInterval: 1 / 30, paused: reduced || phase != .active)) { tick in
-      let time = reduced ? 0 : tick.date.timeIntervalSinceReferenceDate
-      Canvas { ctx, size in
-        guard size.width > 0, size.height > 0 else { return }
-        let pixel = size.width / 276
-        let grid = SceneGrid(
-          height: Int(ceil(size.height / pixel)), header: Int(ceil(headerHeight / pixel)))
-        let scale = size.width / 688
-        ctx.scaleBy(x: scale, y: scale)
-        painter.draw(&ctx, frame, base, time, grid)
+    if still {
+      canvas(time: 0)
+    } else {
+      TimelineView(.animation(minimumInterval: 1 / 30, paused: reduced || phase != .active)) { tick in
+        canvas(time: reduced ? 0 : tick.date.timeIntervalSinceReferenceDate)
       }
+    }
+  }
+
+  private func canvas(time: Double) -> some View {
+    Canvas { ctx, size in
+      guard size.width > 0, size.height > 0 else { return }
+      let pixel = size.width / 276
+      let grid = SceneGrid(
+        height: Int(ceil(size.height / pixel)), header: Int(ceil(headerHeight / pixel)))
+      let scale = size.width / 688
+      ctx.scaleBy(x: scale, y: scale)
+      painter.draw(&ctx, frame, base, time, grid, stillMotion: stillMotion)
     }.accessibilityHidden(true)
+  }
+}
+
+// Wind changes during an hour transition. The final time alone cannot
+// reproduce the accumulated motion of the lake, snow and fog.
+struct SceneMotion {
+  private var last = 0.0
+  private(set) var elapsed = 0.0, wind = 0.0, drift = 0.0, waves = 0.0
+
+  mutating func advance(to time: Double, wind target: Double) {
+    let dt = max(0, min(time - last, 0.1))
+    if time == 0 { self = SceneMotion() }
+    if last == 0 { wind = target }
+    elapsed += dt
+    last = time
+    wind += (target - wind) * (1 - exp(-5 * dt))
+    drift += wind * dt
+    waves += dt * (0.24 + abs(wind) * 0.22)
+  }
+}
+
+// WidgetKit animates changes between archived views. Render the same two
+// seconds of weather up front, on the artwork's pixel grid.
+struct WidgetMotion {
+  static let count = 24
+  static let duration = 2.0
+  static let step = duration / Double(count)
+  static let travel = 0.85
+  static let firstOverlay = Int(ceil(travel / step))
+  let images: [CGImage]
+  let finalMotion: SceneMotion
+
+  @MainActor
+  init?(day: Day, from start: Int, to end: Int, size: CGSize) {
+    guard size.width > 0, size.height > 0 else { return nil }
+    let scale = size.width / 338
+    let pixel = size.width / 276
+    let grid = SceneGrid(
+      height: Int(ceil((size.height - 88 * scale) / pixel)),
+      header: Int(ceil(30 * scale / pixel)))
+    let width = 276
+    let length = width * grid.height
+    let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+    let format = CGImageAlphaInfo.premultipliedLast.rawValue
+
+    // Draw into owned RGBA bytes. Never archive a temporary renderer surface
+    // or an empty frame if the renderer cannot produce the terrain.
+    func render(_ painter: Painter, at position: Double, time: Double) -> [UInt32]? {
+      let frame = day.frame(at: position)
+      let base = Palette(frame, day.samples[Int(position.rounded())].kind).base
+      var pixels = [UInt32](repeating: 0, count: length)
+      let drawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
+        guard let bitmap = CGContext(
+          data: bytes.baseAddress, width: width, height: grid.height, bitsPerComponent: 8,
+          bytesPerRow: width * 4, space: colorSpace, bitmapInfo: format)
+        else { return false }
+        let canvas = Canvas { context, _ in
+          context.scaleBy(x: 276.0 / 688, y: 276.0 / 688)
+          painter.draw(&context, frame, base, time, grid)
+        }.frame(width: 276, height: CGFloat(grid.height))
+        ImageRenderer(content: canvas).render { _, draw in draw(bitmap) }
+        return true
+      }
+      guard drawn, pixels.allSatisfy({ $0 >> 24 == 255 }),
+        pixels.contains(where: { $0 & 0x00ffffff != 0 })
+      else { return nil }
+      return pixels
+    }
+
+    // Once the light has settled, the actual forecast canvas stays visible.
+    // Only pixels that moved (including those restored behind a particle)
+    // need to be painted on top of it.
+    guard var previous = render(Painter(), at: Double(end), time: 0) else { return nil }
+    let painter = Painter()
+    var frames = [CGImage]()
+    for i in 0..<Self.count {
+      let time = Double(i) * Self.step
+      let position = mix(Double(start), Double(end), ease(0, Self.travel, time))
+      guard var pixels = autoreleasepool(invoking: { render(painter, at: position, time: time) })
+      else { return nil }
+      if i >= Self.firstOverlay {
+        let current = pixels
+        for j in pixels.indices where pixels[j] == previous[j] { pixels[j] = 0 }
+        previous = current
+      }
+      let data = pixels.withUnsafeBytes { Data($0) }
+      guard let provider = CGDataProvider(data: data as CFData),
+        let image = CGImage(
+          width: width, height: grid.height, bitsPerComponent: 8, bitsPerPixel: 32,
+          bytesPerRow: width * 4, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: format),
+          provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+      else { return nil }
+      frames.append(image)
+    }
+    images = frames
+    // Keep the exact pose that produced the last overlay for the resting canvas.
+    finalMotion = painter.motion
   }
 }
 
 // Each view owns a clock and the previous terrain pass. Particle motion runs
 // independently of the slower reflection and lighting updates.
 private final class Painter {
-  private var elapsed = 0.0, last = 0.0, printTime = -1.0, wind = 0.0, drift = 0.0, waves = 0.0
+  private(set) var motion = SceneMotion()
+  private var printTime = -1.0
   private var landscape: Landscape?
   private var previous: Frame?, image: Image?, visible = [Bool]()
   private var seed = 59
@@ -36,7 +144,8 @@ private final class Painter {
     (self.random(), self.random(), self.random(), self.random())
   }
   func draw(
-    _ ctx: inout GraphicsContext, _ frame: Frame, _ base: Color, _ time: Double, _ grid: SceneGrid
+    _ ctx: inout GraphicsContext, _ frame: Frame, _ base: Color, _ time: Double, _ grid: SceneGrid,
+    stillMotion: SceneMotion? = nil
   ) {
     if landscape?.grid != grid {
       landscape = Landscape(grid: grid)
@@ -48,19 +157,13 @@ private final class Painter {
     let height = Double(grid.height) * cell
     let shore = Double(grid.shore) * cell
     let header = Double(grid.header) * cell
-    let dt = max(0, min(time - last, 0.1))
-    if last == 0 || time == 0 { wind = frame.wind }
-    if time == 0 {
-      elapsed = 0
-      drift = 0
-      waves = 0
-      printTime = -1
+    if let stillMotion {
+      motion = stillMotion
+    } else {
+      motion.advance(to: time, wind: frame.wind)
     }
-    elapsed += dt
-    last = time
-    wind += (frame.wind - wind) * (1 - exp(-5 * dt))
-    drift += wind * dt
-    waves += dt * (0.24 + abs(wind) * 0.22)
+    if time == 0 { printTime = -1 }
+    let elapsed = motion.elapsed, wind = motion.wind, drift = motion.drift
     let m = frame.moment
     let w = frame.weather
     if elapsed - printTime >= 0.08 || previous?.moment.scene != m.scene || previous?.weather != w
@@ -68,7 +171,7 @@ private final class Painter {
       || previous?.wind != frame.wind
     {
       var f = frame
-      f.wave = waves
+      f.wave = motion.waves
       f.wind = wind
       f.drift = drift
       let p = landscape.render(f)
@@ -98,7 +201,7 @@ private final class Painter {
     var chimney = ctx
     chimney.translateBy(x: 0, y: shore - 358)
     smoke(&chimney, t, hour < 6 || hour >= 20 || w.rain + w.storm > 0.5)
-    if w.storm > 0.55 && time != 0 {
+    if w.storm > 0.55 && t != 0 {
       let p = wrap(t + 4.5, 5)
       if p < 0.085 || (p > 0.29 && p < 0.42) {
         ctx.fill(Path(bounds), with: .color(Color(hex: 0xfff2b9).opacity(0.55)))
@@ -173,7 +276,7 @@ private final class Painter {
         endPoint: CGPoint(x: 0, y: height)))
   }
   private func smoke(_ ctx: inout GraphicsContext, _ t: Double, _ dark: Bool) {
-    let lean = 76 * tanh(wind / 9)
+    let lean = 76 * tanh(motion.wind / 9)
     let dither = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
     for j in 0..<8 {
       let i = Double(j)
@@ -230,7 +333,7 @@ private final class Painter {
     _ height: Double
   ) {
     let field = self.field
-    let t = elapsed
+    let t = motion.elapsed, drift = motion.drift
     func sample(_ x: Double, _ y: Double) -> Double {
       let ix = Int(floor(x))
       let iy = Int(floor(y))

@@ -1,0 +1,161 @@
+import ImageIO
+import SwiftUI
+
+@main
+struct WidgetDesigns {
+  @MainActor static func main() {
+    checkMotion()
+    checkSettledLandscape()
+    render(
+      "Report/Widgets.png", side: 158, locale: "en_GB",
+      first: .day, second: .night, medium: .winter, large: .sunset)
+    render(
+      "build/WidgetsCompact.png", side: 141, locale: "en_US",
+      first: .rain, second: .sunset, medium: .night, large: .day)
+    render(
+      "build/WidgetsWide.png", side: 170, locale: "en_GB",
+      first: .winter, second: .day, medium: .rain, large: .night)
+    let comparison = HStack(spacing: 24) {
+      WidgetPreview(example: .sunset, size: .large)
+      WidgetPreview(example: .sunset, size: .large, selectedIndex: 3)
+    }
+    .padding(32)
+    .background(Color(hex: 0xe7ebef))
+    .environment(\.locale, Locale(identifier: "en_GB"))
+    save(comparison, to: "build/WidgetSelection.png")
+  }
+
+  @MainActor static func checkSettledLandscape() {
+    let day = pragueEvening()
+    let size = CGSize(width: 338, height: 353)
+    func snapshot(_ view: some View) -> Data {
+      let renderer = ImageRenderer(
+        content: view.frame(width: size.width, height: size.height, alignment: .top))
+      renderer.scale = 3
+      let image = renderer.cgImage!
+      // Exclude the widget's header and footer gradients.
+      let bytes = image.dataProvider!.data! as Data
+      return bytes.subdata(in: (300 * image.bytesPerRow)..<(570 * image.bytesPerRow))
+    }
+
+    // Replay the full sequence independently, including its last tick. The
+    // settled widget must show that exact pose even on a return to "now".
+    for (from, to) in [(0, 5), (5, 4), (4, 0)] {
+      let sequence = WidgetMotion(day: day, from: from, to: to, size: size)!
+      checkTransitionFrames(sequence)
+      var state = SceneMotion()
+      for i in 0..<WidgetMotion.count {
+        let time = Double(i) * WidgetMotion.step
+        let position = mix(Double(from), Double(to), ease(0, WidgetMotion.travel, time))
+        state.advance(to: time, wind: day.frame(at: position).wind)
+      }
+      let frame = day.frame(at: Double(to))
+      let expected = WeatherScene(
+        frame: frame, base: Palette(frame, day.samples[to].kind).base,
+        headerHeight: 30, still: true, stillMotion: state
+      ).frame(height: size.height - 88)
+      let widget = WeatherWidget(day: day, size: .large, selectedIndex: to, motion: sequence)
+      let resting = snapshot(widget)
+      precondition(resting == snapshot(expected))
+      let initial = snapshot(WeatherWidget(day: day, size: .large, selectedIndex: to))
+      precondition(resting != initial)
+    }
+  }
+
+  static func checkTransitionFrames(_ sequence: WidgetMotion) {
+    // A black flash in a penultimate frame is invisible to the final snapshot.
+    // Check every frame, including the alpha channel of the moving details.
+    for (i, image) in sequence.images.enumerated() {
+      let data = image.dataProvider!.data! as Data
+      var painted = 0
+      var visible = 0
+      data.withUnsafeBytes { bytes in
+        for pixel in bytes.bindMemory(to: UInt32.self) where pixel != 0 {
+          painted += 1
+          if pixel & 0x00ffffff != 0 { visible += 1 }
+        }
+      }
+      let total = image.width * image.height
+      if i < WidgetMotion.firstOverlay {
+        precondition(visible > total / 2)
+      } else {
+        precondition(painted < total / 2)
+        precondition(visible > 0)
+      }
+    }
+  }
+
+  @MainActor static func checkMotion() {
+    let size = CGSize(width: 350, height: 365)
+    func changes(_ motion: WidgetMotion, in area: CGRect) -> Bool {
+      // Check the second half, after the selected hour's lighting has settled.
+      func pixels(_ image: CGImage) -> Data {
+        let crop = image.cropping(to: area)!
+        return crop.dataProvider!.data! as Data
+      }
+      let first = pixels(motion.images[WidgetMotion.count / 2])
+      return motion.images.suffix(4).allSatisfy { pixels($0) != first }
+    }
+
+    precondition(WidgetMotion.duration == 2)
+    let night = WidgetMotion(day: WidgetExample.night.forecast, from: 1, to: 0, size: size)!
+    checkTransitionFrames(night)
+    precondition(night.images.count == WidgetMotion.count)
+    precondition(changes(night, in: CGRect(x: 192, y: 74, width: 40, height: 35))) // Chimney
+    let day = WidgetMotion(day: WidgetExample.day.forecast, from: 0, to: 1, size: size)!
+    checkTransitionFrames(day)
+    precondition(changes(day, in: CGRect(x: 60, y: 150, width: 100, height: 34))) // Lake
+    for example in [WidgetExample.rain, .winter] {
+      let weather = WidgetMotion(day: example.forecast, from: 0, to: 1, size: size)!
+      checkTransitionFrames(weather)
+      precondition(changes(weather, in: CGRect(x: 20, y: 20, width: 100, height: 60)))
+    }
+  }
+
+  @MainActor static func render(
+    _ path: String, side: CGFloat, locale: String,
+    first: WidgetExample, second: WidgetExample, medium: WidgetExample, large: WidgetExample
+  ) {
+    let board = HStack(spacing: 24) {
+      VStack(spacing: 38) {
+        HStack(spacing: 22) {
+          WidgetPreview(example: first, size: .small, side: side)
+          WidgetPreview(example: second, size: .small, side: side)
+        }
+        WidgetPreview(example: medium, size: .medium, side: side)
+      }
+      WidgetPreview(example: large, size: .large, side: side)
+    }
+    .shadow(color: .ink.opacity(0.17), radius: 7, y: 4)
+    .padding(32)
+    .background(Color(hex: 0xe7ebef))
+    .environment(\.locale, Locale(identifier: locale))
+    save(board, to: path)
+  }
+
+  @MainActor static func save(_ view: some View, to path: String) {
+    let renderer = ImageRenderer(content: view)
+    renderer.scale = 2
+    let url = URL(fileURLWithPath: path)
+    let out = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil)!
+    CGImageDestinationAddImage(out, renderer.cgImage!, nil)
+    precondition(CGImageDestinationFinalize(out))
+  }
+}
+
+func pragueEvening() -> Day {
+  let start = ISO8601DateFormatter().date(from: "2026-12-25T12:00:00Z")!.timeIntervalSince1970
+  let hours = (0..<24).map { hour -> Sample in
+    let rainy = hour == 4
+    let time = start + Double(hour) * 3600
+    return Sample(
+      time: time, temperature: hour < 5 ? 9.0 : 8.0,
+      code: rainy ? 61 : 3, speed: rainy ? 4.5 : 0.5, direction: rainy ? 270 : 90,
+      precipitation: rainy ? 0.5 : 0.0, cloud: 100, interval: 3600)
+  }
+  let forecast = Forecast(
+    place: Place(name: "Prague 8", latitude: 50.11, longitude: 14.46),
+    timezone: "Europe/Prague", updated: start, fetched: start,
+    current: hours[0], hours: hours)
+  return Day(forecast, at: start)!
+}

@@ -2,6 +2,7 @@ import CoreLocation
 import MapKit
 import Network
 import SwiftUI
+import WidgetKit
 
 enum Panel: String, Identifiable {
   case places, events
@@ -33,14 +34,17 @@ enum Panel: String, Identifiable {
     if !isolated, let bytes = UserDefaults.standard.data(forKey: "Town") {
       chosen = try? JSONDecoder().decode(Place.self, from: bytes)
     }
+    var previous: Forecast?
     if !isolated, let bytes = try? Data(contentsOf: file),
       let saved = try? JSONDecoder().decode(Forecast.self, from: bytes),
       matches(saved.place)
     {
+      previous = saved
       day = Day(saved, at: Date.now.timeIntervalSince1970)
       cached = true
       nextHour = day?.samples.dropFirst().first?.time ?? (saved.hours.last?.time ?? 0) + 3600
     }
+    publish(place: chosen ?? previous?.place, data: previous)
     monitor.pathUpdateHandler = { [weak self] path in
       let online = path.status == .satisfied
       Task { @MainActor in
@@ -54,12 +58,27 @@ enum Panel: String, Identifiable {
     monitor.start(queue: DispatchQueue(label: "Weather.network"))
   }
   deinit { monitor.cancel() }
-  private func matches(_ p: Place) -> Bool { chosen.map { $0.id == p.id } ?? p.automatic }
+  private func matches(_ p: Place) -> Bool {
+    chosen.map { !p.automatic && $0.id == p.id } ?? p.automatic
+  }
+  private func publish(place: Place?, data: Forecast?) {
+    let update = WidgetForecast(place: place, forecast: data)
+    if let old = WidgetForecast.shared,
+      old.place == place, old.forecast?.fetched == update.forecast?.fetched
+    {
+      return
+    }
+    do {
+      try update.publish()
+      WidgetCenter.shared.reloadTimelines(ofKind: WidgetForecast.kind)
+    } catch { notice = String(localized: "Couldn’t save forecast") }
+  }
   func select(_ place: Place?) {
     panel = nil
     chosen = place
     UserDefaults.standard.set(try? place.map { try JSONEncoder().encode($0) }, forKey: "Town")
     if let old = day?.data.place, !matches(old) { day = nil }
+    publish(place: place ?? day?.data.place, data: day?.data)
     refresh()
   }
   func setActive(_ value: Bool) {
@@ -88,6 +107,7 @@ enum Panel: String, Identifiable {
       guard !Task.isCancelled else { return }
       defer { if !Task.isCancelled { loading = false } }
       var locating = false
+      var requestedPlace: Place?
       do {
         let place: Place
         if var selected = chosen {
@@ -121,10 +141,12 @@ enum Panel: String, Identifiable {
               from: CLLocation(latitude: place.latitude, longitude: place.longitude)) / 1000
           if km > 5 { day = nil }
         }
+        requestedPlace = place
         let data = try await WeatherAPI.load(place)
         try Task.checkCancellation()
         day = Day(data, at: data.fetched)
         cached = false
+        publish(place: place, data: data)
         nextHour = day?.samples.dropFirst().first?.time ?? data.fetched + 3600
         nextUpdate = min(data.fetched + 900, nextHour)
         do {
@@ -141,6 +163,8 @@ enum Panel: String, Identifiable {
           if day == nil && !autoRequested { panel = .places }
           autoRequested = true
         } else {
+          // Keep the new coordinates available for an independent widget retry.
+          if day == nil, let requestedPlace { publish(place: requestedPlace, data: nil) }
           notice =
             day == nil
             ? String(localized: "Forecast unavailable") : String(localized: "Couldn’t update")

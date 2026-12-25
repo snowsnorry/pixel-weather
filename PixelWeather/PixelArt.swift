@@ -182,15 +182,19 @@ struct Temperature: View {
               ctx.fill(path, with: .color(color), style: FillStyle(antialiased: false))
             }
             .frame(width: column, height: 166 * s)
+            #if !WIDGET
             .id(ch)
             .transition(
               reduced
                 ? .identity
                 : .asymmetric(insertion: .move(edge: .bottom), removal: .move(edge: .top)))
+            #endif
           }
         }
       }.frame(width: 248 * s, alignment: .trailing).clipped()
+        #if !WIDGET
         .animation(reduced ? nil : .easeInOut(duration: 0.27), value: value)
+        #endif
       Canvas { ctx, _ in
         ctx.scaleBy(x: s, y: s)
         ctx.translateBy(x: 259, y: -2)

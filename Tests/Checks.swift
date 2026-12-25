@@ -38,7 +38,8 @@ struct Example: Decodable {
   struct Event: Decodable { let label: String, time: Double }
 }
 @main struct Checks {
-  static func main() throws {
+  static func main() async throws {
+    try await checkWidgetForecast()
     try checkHours()
     checkAdaptiveScene()
     checkSkyArcs()
@@ -248,4 +249,59 @@ func checkLakeContinuity() {
     }
   }
   print("Verified continuous sunlight and moonlight across wave and glint cycles")
+}
+
+func checkWidgetForecast() async throws {
+  let place = Place(name: "Prague", latitude: 50.08, longitude: 14.42)
+  let other = Place(name: "London", latitude: 51.5, longitude: -0.1)
+  let now = 1767269700.0
+  let bytes = try Data(contentsOf: URL(fileURLWithPath: "Tests/Reference/forecast.json"))
+  let data = try WeatherAPI.decode(bytes, place: place, now: now)
+  let shared = WidgetForecast(place: place, forecast: data)
+  let cache = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: cache) }
+  let empty = WidgetForecast(place: nil, forecast: nil)
+  let missing = await empty.refreshed(at: now, cache: cache) { _ in fatalError("Missing city") }
+  precondition(missing == nil && WidgetForecast.entries(for: missing, at: now).first?.day == nil)
+  let fresh = await shared.refreshed(at: now + 60, cache: cache) { _ in fatalError("Fresh cache") }
+  precondition(fresh?.place == place)
+  let entries = WidgetForecast.entries(for: fresh, at: now)
+  precondition(entries.count == 7 && entries[0].time == now)
+  for (i, entry) in entries.enumerated() {
+    precondition(entry.day?.samples.first?.time == entry.time)
+    if i > 0 { precondition(entry.time == data.hours[i].time) }
+  }
+  let current = entries[0].day!
+  for i in 1...6 {
+    let tap = WidgetHour(time: current.samples[i].time, tapped: now)
+    let restored = try JSONDecoder().decode(WidgetHour.self, from: JSONEncoder().encode(tap))
+    precondition(restored.index(in: current) == i)
+    precondition(restored.index(in: entries[1].day!) == 0)
+    precondition(restored.isRecent(for: data, at: now + 1))
+    precondition(!restored.isRecent(for: data, at: now + 60))
+  }
+  let reset = WidgetHour(time: 0, tapped: now)
+  let hidden = WidgetHour(time: current.samples[7].time, tapped: now)
+  let old = WidgetHour(time: current.samples[2].time, tapped: now - 1)
+  precondition([reset, hidden, old].allSatisfy { $0.index(in: current) == 0 })
+  let later = now + WidgetForecast.refreshInterval
+  let tap = WidgetHour(time: current.samples[4].time, tapped: now)
+  precondition(tap.index(in: Day(data, at: later)!) == 0)
+  let updated = await shared.refreshed(at: later, cache: cache) { city in
+    precondition(city == place)
+    return try WeatherAPI.decode(bytes, place: city, now: later)
+  }
+  precondition(updated?.fetched == later && shared.latest(in: cache)?.fetched == later)
+  let offline = await shared.refreshed(at: now + 7200, cache: cache) { _ in
+    throw URLError(.notConnectedToInternet)
+  }
+  precondition(offline?.fetched == later)
+  let switched = WidgetForecast(place: other, forecast: data)
+  precondition(switched.latest(in: cache) == nil)
+  let last = data.hours.last!.time
+  let expiry = WidgetForecast.entries(for: offline, at: last + 300)
+  precondition(expiry.count == 2 && expiry[0].day != nil && expiry[1].day == nil)
+  precondition(expiry[1].time == last + 3600)
+  precondition(WidgetForecast.entries(for: offline, at: last + 3600)[0].day == nil)
+  print("Verified widget selection, refresh, hourly entries, offline fallback, and expiry")
 }
