@@ -54,6 +54,8 @@
 			membershipExceptions = (
 				Assets.xcassets,
 				InfoPlist.xcstrings,
+				CityCard.swift,
+				CityRow.swift,
 				Panels.swift,
 				PixelWeatherApp.swift,
 				WeatherStore.swift,

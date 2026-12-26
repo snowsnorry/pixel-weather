@@ -66,12 +66,23 @@ struct Landscape {
       return exp(-sq((x * 0.62 + y * 1.1 - 78) / 13)) * (fbm(x / 7, y / 5) - 0.28) * 1.15
     }
   }
-  func render(_ f: Frame) -> Pixels {
+  // Cards share the sky tables and skip all terrain shading and reflections.
+  static let card = Landscape()
+  static let cardRows = 84
+  func render(_ f: Frame, skyOnly: Bool = false) -> Pixels {
+    let rows = skyOnly ? Self.cardRows : grid.shore
     let h = f.moment.scene
     let w = f.weather
     let ice = f.frozen
-    let sun = SkyDisk(f.moment.solar, moon: false, edge: edge, grid: grid)
-    let moon = SkyDisk(f.phase == 0 ? nil : f.moment.moon, moon: true, edge: edge, grid: grid)
+    var sun = SkyDisk(f.moment.solar, moon: false, edge: edge, grid: grid)
+    var moon = SkyDisk(f.phase == 0 ? nil : f.moment.moon, moon: true, edge: edge, grid: grid)
+    if skyOnly {
+      // Keep the arc between the name and temperature on narrow cards.
+      sun.x = 53 + sun.x * 0.38
+      moon.x = 53 + moon.x * 0.38
+      sun.y = min(40, sun.y)
+      moon.y = min(40, moon.y)
+    }
     let night = 1 - ease(4.6, 6.4, h) * (1 - ease(19.4, 21, h))
     let (rgb, l) = art.palette(hour: h, weather: w, night: night, ice: ice)
     let sto = sat(1 - w.clear - w.fog)
@@ -87,9 +98,10 @@ struct Landscape {
     let dim = max(night, ease(18.3, 19, h))
     let white = ice ? 1 - night * 0.45 : 0
     let glow = (1 - cos(Double(f.phase) * .pi / 4)) * 0.5
-    var tone = [Double](repeating: 0, count: mat.count)
-    var open = mat.prefix(276 * grid.shore).map { $0 == 0 }
-    for y in 0..<grid.shore {
+    var tone = [Double](repeating: 0, count: skyOnly ? 276 * rows : mat.count)
+    var open =
+      skyOnly ? Array(repeating: true, count: tone.count) : mat.prefix(276 * rows).map { $0 == 0 }
+    for y in 0..<rows {
       let worldY = unit(y)
       let v = worldY * 142 / Double(grid.shore)
       let terrainY = unit(y - grid.extraSky)
@@ -98,7 +110,7 @@ struct Landscape {
       for x in 0..<276 {
         let u = unit(x)
         let i = y * 276 + x
-        let m = mat[i]
+        let m = skyOnly ? 0 : mat[i]
         let b = base[i]
         let n = turn[i]
         var o = skyTone
@@ -149,8 +161,8 @@ struct Landscape {
         tone[i] = Double(Float(o))
       }
     }
-    clouds(f, &tone, &open, l[8], lx, sto, night, murk)
-    if mist > 0.02 {
+    clouds(f, &tone, &open, l[8], lx, sto, night, murk, skyOnly: skyOnly)
+    if !skyOnly && mist > 0.02 {
       for y in (grid.shore - 38)..<grid.shore {
         let v = unit(y - grid.extraSky)
         let shore = exp(-sq((v - 67) / 3.2)) * 0.85
@@ -173,7 +185,7 @@ struct Landscape {
       let r = body.r
       let a = body.alpha * sky
       var count = 0.0
-      for y in max(0, Int((body.y - r) * 2))...min(grid.shore - 1, Int((body.y + r + 1) * 2)) {
+      for y in max(0, Int((body.y - r) * 2))...min(rows - 1, Int((body.y + r + 1) * 2)) {
         for x in max(0, Int((body.x - r) * 2))...min(275, Int((body.x + r + 1) * 2)) {
           let i = y * 276 + x
           let dx = unit(x) - body.x
@@ -200,23 +212,23 @@ struct Landscape {
         lightX = body.x
       }
     }
-    if !ice { water(f, &tone, l[1], l[0], night, sto, lightX, shine * l[10]) }
+    if !skyOnly && !ice { water(f, &tone, l[1], l[0], night, sto, lightX, shine * l[10]) }
     for disk in disks { tone[disk.index] = disk.tone }
     var pixels = [UInt32](repeating: 0, count: tone.count)
     for i in tone.indices {
       let m = mat[i]
-      if ice && (i >= 276 * grid.shore || (m == 1 && snow[i] > 0)) {
+      if !skyOnly && ice && (i >= 276 * grid.shore || (m == 1 && snow[i] > 0)) {
         pixels[i] = rgb[3 + Int(snow[i])]
         continue
       }
-      if !ice && bank[i] > 0 {
+      if !skyOnly && !ice && bank[i] > 0 {
         pixels[i] = rgb[0]
         continue
       }
       let v = max(0, min(3, tone[i] + grain[i] * 0.18))
       let k = Int(v)
       let threshold = art.screen(i % 276, i / 276)
-      if ice && ((1...4).contains(m) || m == 8) {
+      if !skyOnly && ice && ((1...4).contains(m) || m == 8) {
         pixels[i] = rgb[4 + min(4, Int(v * 1.4 + threshold))]
       } else {
         pixels[i] = rgb[min(3, k + ((v - Double(k) - 0.06) / 0.88 > threshold ? 1 : 0))]
@@ -229,8 +241,9 @@ struct Landscape {
 extension Landscape {
   private func clouds(
     _ f: Frame, _ t: inout [Double], _ open: inout [Bool], _ cloud: Double, _ lx: Double,
-    _ sto: Double, _ night: Double, _ murk: Double
+    _ sto: Double, _ night: Double, _ murk: Double, skyOnly: Bool
   ) {
+    let rows = open.count / 276
     let h = f.moment.scene
     let times: [Double] = [0, 6, 8, 10, 12, 14, 17, 19.5, 21, 24]
     let weights: [Double] = [0, 0.2, 0.4, 0.85, 1, 1, 0.9, 0.75, 0.12, 0]
@@ -247,9 +260,11 @@ extension Landscape {
         // Keep fair-weather clouds near the mountain as the sky grows,
         // leaving the upper part of the arc clear at solar noon.
         let center = c.y + Double(grid.extraSky) * (0.46 + (c.y - 45) * 0.006)
-        for y in Int((center - 18 * c.s) * 2)...Int(center * 2) {
+        let top = max(0, Int((center - 18 * c.s) * 2))
+        guard top < rows else { continue }
+        for y in top...min(rows - 1, Int(center * 2)) {
           let ly = unit(y) - center
-          for x in x0...x1 where mat[y * 276 + x] == 0 {
+          for x in x0...x1 where skyOnly || mat[y * 276 + x] == 0 {
             let i = y * 276 + x
             let px = unit(x) - ox
             var best = 0.0
@@ -286,7 +301,8 @@ extension Landscape {
         let belly = sqrt(abs(sin(q + sin(q * 0.37) * 1.2))) * (3 + k * 1.2)
         let bottom =
           bot + belly + (noise(u / 20, 2 + k) - 0.5) * 12 + (noise(u / 1.8, 8 + k) - 0.5) * 1.6
-        for y in 0..<min(grid.shore, max(0, Int(ceil(bottom * 2)))) where mat[y * 276 + x] == 0 {
+        for y in 0..<min(rows, max(0, Int(ceil(bottom * 2)))) where skyOnly || mat[y * 276 + x] == 0
+        {
           let i = y * 276 + x
           let v = unit(y)
           let o = dark + (fbm(u / 10, v / 4 + k * 5) - 0.45) * 0.75 + ease(9, 0, bottom - v) * 0.62
@@ -295,7 +311,7 @@ extension Landscape {
         }
       }
     }
-    if f.weather.drops > 0.02 {
+    if !skyOnly && f.weather.drops > 0.02 {
       for y in (grid.shore - 58)..<grid.shore {
         for x in 0..<276 where mat[y * 276 + x] == 0 {
           let i = y * 276 + x

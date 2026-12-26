@@ -5,6 +5,7 @@ struct WeatherScene: View {
   @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.scenePhase) private var phase
   @State private var painter = Painter()
+  var paused = false
   var still = false
   var stillMotion: SceneMotion?
 
@@ -12,7 +13,9 @@ struct WeatherScene: View {
     if still {
       canvas(time: 0)
     } else {
-      TimelineView(.animation(minimumInterval: 1 / 30, paused: reduced || phase != .active)) { tick in
+      TimelineView(
+        .animation(minimumInterval: 1 / 30, paused: paused || reduced || phase != .active)
+      ) { tick in
         canvas(time: reduced ? 0 : tick.date.timeIntervalSinceReferenceDate)
       }
     }

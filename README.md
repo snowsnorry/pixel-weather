@@ -20,22 +20,32 @@ Tap any of the **four rows on the right of the medium widget** or **six hours al
 
 Each tap animates the landscape for two seconds. The light shifts toward the selected hour while smoke rises, reflections ripple, and rain or snow falls when forecast. The landscape freezes on the last frame, keeping the smoke, ripples, and precipitation in place. Reduce Motion skips the sequence. The iOS 27 simulator also uses a static update to avoid a SpringBoard animation freeze.
 
-All sizes follow the location selected in the app. **My location** uses the last position obtained while the app was open. The widget can fetch a new forecast from Open-Meteo without opening the app. It requests a refresh about every 30 minutes and prepares the next six hourly updates in advance. iOS controls the actual refresh times. Offline, the widget uses the remaining hours of the saved forecast.
+All sizes follow the location selected in the app. **Current location** uses the last position obtained while the app was open. The widget can fetch a new forecast from Open-Meteo without opening the app. It requests a refresh about every 30 minutes and prepares the next six hourly updates in advance. iOS controls the actual refresh times. Offline, the widget uses the remaining hours of the saved forecast.
 
 ## Run the app
 
 1. Open [PixelWeather.xcodeproj](PixelWeather.xcodeproj) in Xcode. Select the **PixelWeather** scheme and an iPhone simulator or device.
 2. For a physical device, select the same development team and enable automatic signing for **PixelWeather** and **PixelWeatherWidget**. Keep the same Keychain Sharing group first in [the entitlements](PixelWeather.entitlements) for both targets. If you change the app identifier, keep the extension identifier prefixed with it.
-3. Press **Run**. Allow location access while using the app or search for a city. If you decline access, the app opens city search automatically.
+3. Press **Run**. Allow location access while using the app or search for a city. If you decline access, the app opens **Forecast location** automatically.
 
 The first forecast requires an internet connection. All graphics and data files needed to build the app are in this repository.
 
 ## Explore the forecast
 
-- **Choose a place.** Tap the city name or the update time. Select **My location** to switch back to your current position.
+- **Choose a place.** Tap the city name or the update time. Choose a card or search at the bottom of **Forecast location**. The app and widgets remember this choice. Select **Current location** to follow your position again.
 - **Scrub through the day.** Drag across the timeline. The first bar shows current conditions. The next 23 bars represent full hours in the selected city's time zone. Bar height shows relative temperature, and a checkered pattern indicates precipitation.
 - **Play the forecast.** Tap the play button to animate the timeline. Tap the wind and daylight summary to jump to a solar or lunar event.
 - **Refresh or use the saved forecast.** Tap the circular arrow to refresh. Offline, the app shows the remaining hours of the saved forecast and its timestamp. If the forecast has expired, reconnect and tap **Retry**.
+
+### Compare cities
+
+Tap **+** in **Forecast location** to search and add a card. You stay in the list and the main forecast stays the same. The search field at the bottom opens a forecast without adding a card. Swipe down to return without changing the selection.
+
+The first card always shows **Current location**. If location access is off, tap it to enable access. Each saved city shows its local time, current weather, and high and low for the local calendar day when available. Visible skies animate unless Reduce Motion is on.
+
+Touch and hold a saved city to reorder it below **Current location**. Swipe left to reveal **Delete**, or swipe all the way to remove it. Removing the active city keeps its forecast on the dashboard and widgets. After upgrading, the list starts with only **Current location** and your existing selection stays active.
+
+Tap the wind and daylight summary on the main screen for the update time, time zone, data sources, and licenses.
 
 ## Language, units, and time
 
@@ -49,7 +59,7 @@ The [interface catalog](PixelWeather/Localizable.xcstrings) contains weather des
 
 The app rounds device coordinates to the nearest 0.001° before requesting a forecast from [Open-Meteo](https://open-meteo.com/). Apple location services supply the name of your current city. City searches go to the [Open-Meteo geocoding service](https://open-meteo.com/en/docs/geocoding-api), which uses GeoNames data.
 
-The app stores the latest forecast, timestamp, and location in a protected file on the device. It shares a compressed copy with its widget through a device-only keychain item that is available after the first unlock. This item does not sync to iCloud. The widget caches its own latest response and ignores it when the location changes. The app saves a manually selected city in user preferences and uses location services only in the foreground. While open, it refreshes about every 15 minutes, at the start of each hour, and when connectivity returns.
+The app stores the latest forecast, timestamp, and location in a protected file on the device. It shares a compressed copy with its widget through a device-only keychain item that is available after the first unlock. This item does not sync to iCloud. The widget caches its own latest response and ignores it when the location changes. The app stores the selected city and the ordered list of saved cities separately in user preferences. Each card has its own protected forecast cache. Opening the list can request the current position even when a saved city is selected. Location services run only in the foreground. While open, it refreshes about every 15 minutes, at the start of each hour, and when connectivity returns.
 
 ## Project structure
 
@@ -70,4 +80,4 @@ The [reference data](Tests/Reference) includes 2,500 astronomical events for 202
 - Run `Tests/widgets.sh` to regenerate the widget comparison and render compact and wide examples in `build/`.
 - Run `swift Tests/Localizations.swift path/to/PixelWeather.app` to compare a built app's translations with the source catalogs.
 
-For the UI test, select an iPhone simulator with an English or Russian system interface and press **⌘U** in Xcode. The test resets location permission for Pixel Weather in the simulator, searches for Tokyo, and loads a live forecast. It checks playback, scrubbing, event selection, an offline restart, and switches from English to Arabic and Russian. The simulator-only test flags are excluded from device builds.
+For the UI tests, select an iPhone simulator with an English or Russian system interface and press **⌘U** in Xcode. The tests reset location permission and the saved list in the simulator and use live city and weather requests. They cover adding, moving and deleting cards, keeping a selected city after deletion, playback, scrubbing, event selection, an offline restart, and switching from English to Arabic and Russian. The simulator-only test flags are excluded from device builds.

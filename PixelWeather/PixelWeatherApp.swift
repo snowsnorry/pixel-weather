@@ -107,8 +107,10 @@ private struct Dashboard: View {
       Group {
         if landscape {
           HStack(spacing: 0) {
-            WeatherScene(frame: frame, base: palette.base, headerHeight: 0)
-              .ignoresSafeArea(.container, edges: [.leading, .vertical])
+            WeatherScene(
+              frame: frame, base: palette.base, headerHeight: 0, paused: store.panel == .places
+            )
+            .ignoresSafeArea(.container, edges: [.leading, .vertical])
             VStack(spacing: 0) {
               header
               Spacer(minLength: 0)
@@ -119,7 +121,8 @@ private struct Dashboard: View {
           VStack(spacing: 0) {
             WeatherScene(
               frame: frame, base: palette.base,
-              headerHeight: geo.safeAreaInsets.top + 12 + w * 0.44 * 166 / 322
+              headerHeight: geo.safeAreaInsets.top + 12 + w * 0.44 * 166 / 322,
+              paused: store.panel == .places
             )
             .ignoresSafeArea(.container, edges: .top)
             .overlay(alignment: .top) { header }

@@ -16,7 +16,12 @@ enum Panel: String, Identifiable {
   private(set) var notice: String?
   private(set) var cached = false
   private var active = false
-  private var connected = true
+  private(set) var connected = true
+  let current = CityCard(nil)
+  private(set) var saved = [CityCard]()
+  private var locationRequest: Task<Place, Error>?
+  var canLocate: Bool { locator.authorized }
+  var mayAskForLocation: Bool { locator.undetermined }
   private let monitor = NWPathMonitor()
   private let locator = Locator()
   private var task: Task<Void, Never>?
@@ -33,6 +38,11 @@ enum Panel: String, Identifiable {
     #endif
     if !isolated, let bytes = UserDefaults.standard.data(forKey: "Town") {
       chosen = try? JSONDecoder().decode(Place.self, from: bytes)
+    }
+    if !isolated, let data = UserDefaults.standard.data(forKey: "SavedCities"),
+      let places = try? JSONDecoder().decode([Place].self, from: data)
+    {
+      saved = places.map { CityCard($0) }
     }
     var previous: Forecast?
     if !isolated, let bytes = try? Data(contentsOf: file),
@@ -73,12 +83,39 @@ enum Panel: String, Identifiable {
       WidgetCenter.shared.reloadTimelines(ofKind: WidgetForecast.kind)
     } catch { notice = String(localized: "Couldn’t save forecast") }
   }
-  func select(_ place: Place?) {
+  func saveCities() {
+    UserDefaults.standard.set(
+      try? JSONEncoder().encode(saved.compactMap(\.place)), forKey: "SavedCities")
+  }
+  func add(_ place: Place) {
+    guard !saved.contains(where: { $0.id == place.id }) else { return }
+    saved.append(CityCard(place))
+    saveCities()
+  }
+  func delete(_ card: CityCard) {
+    saved.removeAll { $0 === card }
+    card.remove()
+    saveCities()
+  }
+  func move(_ indices: IndexSet, to offset: Int) {
+    saved.move(fromOffsets: indices, toOffset: offset)
+    saveCities()
+  }
+  func select(_ place: Place?, preview: Forecast? = nil) {
     panel = nil
     chosen = place
     UserDefaults.standard.set(try? place.map { try JSONEncoder().encode($0) }, forKey: "Town")
     if let old = day?.data.place, !matches(old) { day = nil }
-    publish(place: place ?? day?.data.place, data: day?.data)
+    let candidate = preview ?? saved.first(where: { $0.id == place?.id })?.forecast
+    if let candidate, matches(candidate.place), candidate.fetched > (day?.data.fetched ?? 0),
+      let restored = Day(candidate, at: Date.now.timeIntervalSince1970)
+    {
+      day = restored
+      cached = true
+      nextHour = restored.samples.dropFirst().first?.time ?? candidate.fetched + 3600
+      persist(candidate)
+    }
+    publish(place: day?.data.place ?? place, data: day?.data)
     refresh()
   }
   func setActive(_ value: Bool) {
@@ -100,7 +137,6 @@ enum Panel: String, Identifiable {
   }
   func refresh() {
     task?.cancel()
-    locator.cancel()
     loading = true
     notice = nil
     task = Task {
@@ -123,23 +159,14 @@ enum Panel: String, Identifiable {
           place = selected
         } else {
           locating = true
-          let fix = try await locator.locate()
+          place = try await currentPlace()
           try Task.checkCancellation()
           locating = false
-          let point = fix.coordinate
-          let city = await Self.city(fix)
-          try Task.checkCancellation()
-          place = Place(
-            name: city ?? String(localized: "My location"),
-            latitude: (point.latitude * 1000).rounded() / 1000,
-            longitude: (point.longitude * 1000).rounded() / 1000,
-            language: DisplayPreferences.appLanguage, automatic: true)
         }
-        if let saved = day?.data.place, saved.automatic && place.automatic {
-          let km =
-            CLLocation(latitude: saved.latitude, longitude: saved.longitude).distance(
-              from: CLLocation(latitude: place.latitude, longitude: place.longitude)) / 1000
-          if km > 5 { day = nil }
+        if let saved = day?.data.place, saved.automatic && place.automatic,
+          saved.distance(to: place) > 5000
+        {
+          day = nil
         }
         requestedPlace = place
         let data = try await WeatherAPI.load(place)
@@ -149,12 +176,7 @@ enum Panel: String, Identifiable {
         publish(place: place, data: data)
         nextHour = day?.samples.dropFirst().first?.time ?? data.fetched + 3600
         nextUpdate = min(data.fetched + 900, nextHour)
-        do {
-          try FileManager.default.createDirectory(
-            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-          try JSONEncoder().encode(data).write(
-            to: file, options: [.atomic, .completeFileProtection])
-        } catch { notice = String(localized: "Couldn’t save forecast") }
+        persist(data)
       } catch {
         guard !Task.isCancelled else { return }
         cached = true
@@ -172,6 +194,31 @@ enum Panel: String, Identifiable {
         nextUpdate = Date.now.timeIntervalSince1970 + 120
       }
     }
+  }
+  private func persist(_ data: Forecast) {
+    do {
+      try FileManager.default.createDirectory(
+        at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try JSONEncoder().encode(data).write(to: file, options: [.atomic, .completeFileProtection])
+    } catch { notice = String(localized: "Couldn’t save forecast") }
+  }
+
+  // The dashboard and the current-location row can need the same one-shot fix.
+  func currentPlace() async throws -> Place {
+    if let locationRequest { return try await locationRequest.value }
+    let request = Task { [locator] in
+      let fix = try await locator.locate()
+      let point = fix.coordinate
+      let city = await Self.city(fix)
+      return Place(
+        name: city ?? String(localized: "My location"),
+        latitude: (point.latitude * 1000).rounded() / 1000,
+        longitude: (point.longitude * 1000).rounded() / 1000,
+        language: DisplayPreferences.appLanguage, automatic: true)
+    }
+    locationRequest = request
+    defer { locationRequest = nil }
+    return try await request.value
   }
   private static func city(_ fix: CLLocation) async -> String? {
     if #available(iOS 26, *) {
@@ -205,7 +252,11 @@ enum Panel: String, Identifiable {
       }
     }
   }
-  func cancel() { finish(.failure(CancellationError())) }
+  var authorized: Bool {
+    manager.authorizationStatus == .authorizedAlways
+      || manager.authorizationStatus == .authorizedWhenInUse
+  }
+  var undetermined: Bool { manager.authorizationStatus == .notDetermined }
   private func request() {
     guard pending != nil else { return }
     switch manager.authorizationStatus {

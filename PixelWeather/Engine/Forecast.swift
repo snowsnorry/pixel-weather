@@ -102,6 +102,19 @@ struct Forecast: Codable {
     first.time = now
     return [first] + hours.filter { $0.time > now }.prefix(23)
   }
+  func temperatureRange(at now: Double) -> ClosedRange<Double>? {
+    guard let day = calendar.dateInterval(of: .day, for: Date(timeIntervalSince1970: now))
+    else { return nil }
+    let start = day.start.timeIntervalSince1970
+    let end = day.end.timeIntervalSince1970
+    let today = hours.filter { $0.time >= start && $0.time < end }
+    guard let first = today.first, first.time - start < 3600,
+      let last = today.last, end - last.time <= 3600,
+      zip(today, today.dropFirst()).allSatisfy({ $1.time - $0.time == 3600 })
+    else { return nil }
+    let values = today.map(\.temperature)
+    return values.min()!...values.max()!
+  }
   func frozen(_ now: Double) -> Bool {
     let date = Date(timeIntervalSince1970: now)
     let cal = calendar

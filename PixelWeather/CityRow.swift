@@ -1,0 +1,235 @@
+import SwiftUI
+
+struct CityRow: View {
+  let card: CityCard
+  let store: WeatherStore
+  let visible: Bool
+  @Environment(\.scenePhase) private var phase
+  @Environment(\.openURL) private var openURL
+  @State private var date = Date.now
+  @State private var onScreen = false
+
+  private var running: Bool { visible && onScreen && phase == .active }
+
+  var body: some View {
+    Button(action: choose) {
+      CityLabel(card: card, date: date, running: running)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("card." + card.id)
+    .onAppear { onScreen = true }
+    .onDisappear { onScreen = false }
+    .task(id: [running, store.connected]) {
+      guard running else { return }
+      while !Task.isCancelled {
+        date = .now
+        await card.refresh(using: store)
+        let age = Date.now.timeIntervalSince1970 - (card.forecast?.fetched ?? 0)
+        let interval = card.failed ? 120 : card.needsAccess ? 900 : max(15, 900 - age)
+        do { try await Task.sleep(for: .seconds(interval)) } catch { return }
+      }
+    }
+    .task(id: running) {
+      guard running else { return }
+      while !Task.isCancelled {
+        let delay = 60 - Date.now.timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+        do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+        date = .now
+      }
+    }
+  }
+
+  private func choose() {
+    if card.place == nil && !store.canLocate {
+      if store.mayAskForLocation {
+        Task {
+          if (try? await store.currentPlace()) != nil, store.panel == .places {
+            store.select(nil)
+          }
+        }
+      } else if let settings = URL(string: UIApplication.openSettingsURLString) {
+        openURL(settings)
+      }
+    } else {
+      store.select(card.place, preview: card.forecast)
+    }
+  }
+}
+
+private struct CityLabel: View {
+  let card: CityCard
+  let date: Date
+  let running: Bool
+  @Environment(\.locale) private var locale
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @ScaledMetric(relativeTo: .title2) private var nameSize = 21.6
+  @ScaledMetric(relativeTo: .subheadline) private var detailSize = 15.5
+  @ScaledMetric(relativeTo: .largeTitle) private var temperatureWidth = 84
+  @ScaledMetric(relativeTo: .body) private var height = 110
+
+  private func degrees(_ value: Double) -> String {
+    let n = DisplayPreferences.temperature(value, locale: locale).value
+    return n.formatted(.number.precision(.fractionLength(0)).locale(locale)) + "°"
+  }
+
+  var body: some View {
+    let now = date.timeIntervalSince1970
+    let day = card.forecast.flatMap { Day($0, at: now) }
+    let frame = day?.frame(at: 0)
+    let sample = day?.samples.first
+    let light = if let frame, let sample { Palette(frame, sample.kind).light } else { Color.paper }
+    let current = String(localized: "Current location")
+    let name = card.place?.name ?? day?.data.place.name ?? current
+    let row =
+      typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+      : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+    VStack(alignment: .leading, spacing: 3) {
+      row {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(name).font(.system(size: nameSize, weight: .semibold))
+            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+            .fixedSize(horizontal: false, vertical: true)
+          if let data = day?.data {
+            Text(card.place == nil ? current : data.clock(now, locale: locale))
+          }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+        if let sample {
+          let reading = DisplayPreferences.temperature(sample.temperature, locale: locale)
+          Temperature(
+            spoken: DisplayPreferences.spoken(reading, locale: locale),
+            value: Int(reading.value), color: light
+          ).frame(width: temperatureWidth)
+        }
+      }
+      Spacer(minLength: 2)
+      if let day, let frame, let sample {
+        row {
+          Text(sample.label(frame.moment))
+            .frame(maxWidth: .infinity, alignment: .leading)
+          if let range = day.data.temperatureRange(at: now) {
+            HStack(spacing: 8) {
+              Text(String(localized: "H:") + degrees(range.upperBound))
+              Text(String(localized: "L:") + degrees(range.lowerBound))
+            }.fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
+          }
+        }
+        if card.failed {
+          Text(
+            String(localized: "Saved") + " · "
+              + day.data.clock(day.data.updated, day: true, locale: locale)
+          )
+          .font(.caption)
+        }
+      } else if card.needsAccess {
+        HStack(spacing: 7) {
+          Image(systemName: "location.fill").accessibilityHidden(true)
+          Text(String(localized: "Enable location access"))
+        }
+      } else {
+        Text(
+          card.failed
+            ? String(localized: "Forecast unavailable") : String(localized: "Loading forecast…"))
+      }
+    }
+    .font(.system(size: detailSize))
+    .foregroundStyle(light)
+    .shadow(color: .ink.opacity(0.75), radius: 2, y: 1)
+    .padding(.horizontal, 16).padding(.vertical, 12)
+    .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+    .background {
+      CardSky(frame: frame, running: running)
+      LinearGradient(
+        colors: [.black.opacity(0.24), .clear, .black.opacity(0.36)],
+        startPoint: .top, endPoint: .bottom)
+      LinearGradient(
+        colors: [.black.opacity(0.22), .clear, .black.opacity(0.24)],
+        startPoint: .leading, endPoint: .trailing)
+    }
+    .clipShape(.rect(cornerRadius: 19))
+    .contentShape(.rect(cornerRadius: 19))
+    .accessibilityElement(children: .combine)
+  }
+}
+
+private struct CardSky: View {
+  let frame: Frame?
+  let running: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  @State private var image: CGImage?
+  @State private var origin = Date.now
+
+  private static let neutral: Frame = {
+    var weather = Blend()
+    weather.add(.cloud, weight: 1)
+    return Frame(moment: Moment(scene: 9, night: false), phase: 0, weather: weather, frozen: false)
+  }()
+
+  private struct RenderKey: Equatable {
+    let scene: Double?, weather: Blend?, running: Bool, moving: Bool
+  }
+
+  var body: some View {
+    let moving = running && !reduced && frame != nil
+    ZStack {
+      Color(hex: 0x224560)
+      if let image {
+        Image(decorative: image, scale: 1).interpolation(.none).resizable().scaledToFill()
+          .saturation(frame == nil ? 0.25 : 1)
+      }
+      if let frame, frame.weather.drops + frame.weather.flakes > 0 || frame.moment.night {
+        TimelineView(.animation(minimumInterval: 1 / 12, paused: !moving)) { tick in
+          particles(frame, time: moving ? tick.date.timeIntervalSince(origin) : 0)
+        }
+      }
+    }
+    .accessibilityHidden(true)
+    .task(
+      id: RenderKey(
+        scene: frame?.moment.scene, weather: frame?.weather, running: running, moving: moving)
+    ) {
+      guard running else { return }
+      var sky = frame ?? Self.neutral
+      repeat {
+        let wind = max(-6, min(6, sky.wind))
+        sky.drift = moving ? Date.now.timeIntervalSince(origin) * wind : 0
+        let result = await Self.render(sky)
+        guard !Task.isCancelled else { return }
+        image = result
+        // Cloud movement is much slower than precipitation. Keep the two clocks separate.
+        guard moving, abs(wind) > 0.1, !sky.moment.night || sky.weather.clear < 1 else { return }
+        do { try await Task.sleep(for: .seconds(max(0.25, 1 / abs(wind)))) } catch { return }
+      } while !Task.isCancelled
+    }
+  }
+
+  @concurrent private static func render(_ sky: Frame) async -> CGImage {
+    Landscape.card.render(sky, skyOnly: true).image
+  }
+
+  private func particles(_ sky: Frame, time: Double) -> some View {
+    Canvas { context, size in
+      let scale = size.width / 276
+      guard scale > 0 else { return }
+      context.scaleBy(x: scale, y: scale)
+      let height = size.height / scale
+      let weather = sky.weather
+      let snow = weather.flakes > 0
+      let wet = max(weather.flakes, weather.drops)
+      var path = Path()
+      for i in 0..<Int(80 * max(wet, weather.clear)) {
+        let a = hashCell(i, 13)
+        let b = hashCell(i, 27)
+        let c = hashCell(i, 46)
+        if wet > 0 {
+          let y = wrap(b * height + time * (0.6 + c) * (snow ? 18 : 110), height)
+          let x = wrap(a * 276 + time * sky.wind * 2 + (snow ? sin(time + c * 12) * 4 : 0), 276)
+          path.addRect(CGRect(x: floor(x), y: floor(y), width: snow ? 2 : 1, height: snow ? 2 : 5))
+        } else if sin(time * (1 + c) + 60 * c) > 0.78 {
+          path.addRect(CGRect(x: floor(a * 276), y: floor(b * height), width: 1, height: 1))
+        }
+      }
+      context.fill(path, with: .color(.white.opacity(snow ? 0.8 : 0.53)))
+    }
+  }
+}

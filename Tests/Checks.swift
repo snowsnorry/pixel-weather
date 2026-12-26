@@ -63,6 +63,14 @@ struct Example: Decodable {
       w.add(c.kind, weight: 1, wet: c.kind == .snow ? 0.46 : c.kind == .rain ? 0.58 : 1)
       let frame = Frame(moment: c.moment, phase: c.phase, weather: w, frozen: c.frozen, wind: 7)
       let pixels = original.render(frame)
+      let card = Landscape.card.render(frame, skyOnly: true)
+      precondition(card.rgba.count == 276 * Landscape.cardRows)
+      precondition(card.sky.count == card.rgba.count && Set(card.rgba).count > 1)
+      if c.kind == .cloud || c.kind == .rain {
+        var windy = frame
+        windy.drift = 8
+        precondition(Landscape.card.render(windy, skyOnly: true).rgba != card.rgba)
+      }
       let rgb = readPixels("Tests/Reference/\(c.name).png", height: 216)
       let expected = referencePixels(rgb, for: c.name)
       precondition(expected.count == pixels.rgba.count)
@@ -137,6 +145,11 @@ func checkHours() throws {
       place: place, timezone: "Europe/London", updated: now, fetched: now, current: current,
       hours: hours)
     let cached = try JSONDecoder().decode(Forecast.self, from: JSONEncoder().encode(forecast))
+    // London changes clocks on both dates. The previous UTC hour belongs to
+    // this local day only in October, which has 25 hours.
+    let low = date.contains("-03-") ? 5.0 : -3.0
+    precondition(cached.temperatureRange(at: now) == low...5)
+    precondition(cached.temperatureRange(at: hours.last!.time) == nil)
     let day = Day(cached, at: now)!
     precondition(day.position(now + 450) == 0.5 && day.samples.count == 24)
     precondition(day.samples[0].temperature == -7 && day.samples[1].wind == -5)
