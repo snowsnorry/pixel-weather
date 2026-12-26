@@ -20,7 +20,11 @@ Tap the landscape to open that location in Pixel Weather. The app remembers your
 
 The small widget shows current conditions. The medium widget adds the next four hours, with more squares for warmer hours. The large widget shows six hours, upcoming solar events, and wind. The examples above use sample forecasts.
 
-Tap any of the **four rows on the right of the medium widget** or **six hours along the bottom of the large widget** to preview the landscape, temperature, and conditions without opening the app. The large widget also shows the selected time beside the city and updates the wind. The selected hour is separate for each location and widget size. Tap another hour to compare, or tap the highlighted hour again to return to current conditions. The widget also returns to current conditions when the hour or forecast changes.
+On iPhone with iOS 27 or later, **Extra Large Portrait** fills a Home Screen page with a taller landscape and the app’s large temperature digits. It keeps the same six hourly buttons, sunrise, sunset, and wind as the large widget.
+
+![Extra Large Portrait showing Lisbon at sunset and a preview of rain at 22:00](Report/PortraitWidget.png)
+
+Tap one of the four rows on the medium widget or one of the six hours on either larger widget to preview the landscape, temperature, and conditions without opening the app. Both larger widgets also show the selected time and update the wind. The selected hour is separate for each location and widget size. Tap another hour to compare, or tap the highlighted hour again to return to current conditions. The widget also returns to current conditions when the hour or forecast changes.
 
 Each tap animates the landscape for two seconds. The light shifts toward the selected hour while smoke rises, reflections ripple, and rain or snow falls when forecast. The landscape freezes on the last frame, keeping the smoke, ripples, and precipitation in place. Reduce Motion skips the sequence. The iOS 27 simulator also uses a static update to avoid a SpringBoard animation freeze.
 
@@ -30,7 +34,7 @@ The widget can fetch a new forecast from Open-Meteo without opening the app. It 
 
 ## Run the app
 
-1. Open [PixelWeather.xcodeproj](PixelWeather.xcodeproj) in Xcode. Select the **PixelWeather** scheme and an iPhone simulator or device.
+1. Open [PixelWeather.xcodeproj](PixelWeather.xcodeproj) in Xcode with the iOS 27 SDK or later. Select the **PixelWeather** scheme and an iPhone simulator or device.
 2. For a physical device, select the same development team and enable automatic signing for **PixelWeather** and **PixelWeatherWidget**. Keep the same Keychain Sharing group first in [the entitlements](PixelWeather.entitlements) for both targets. If you change the app identifier, keep the extension identifier prefixed with it.
 3. Press **Run**. Allow location access while using the app or search for a city. If you decline access, the app opens **Forecast location** automatically.
 
@@ -70,7 +74,7 @@ The app stores the latest forecast, timestamp, and location in a protected file 
 ## Project structure
 
 - [Engine](PixelWeather/Engine) contains the forecast model, astronomical calculations, and landscape renderer.
-- [PixelWeatherWidget.swift](Widget/PixelWeatherWidget.swift) provides the WidgetKit timeline for the three [SwiftUI layouts](PixelWeather/WeatherWidget.swift). Open [WidgetPreviews.swift](PixelWeather/WidgetPreviews.swift) in Xcode to preview them.
+- [PixelWeatherWidget.swift](Widget/PixelWeatherWidget.swift) provides the WidgetKit timeline for the four [SwiftUI layouts](PixelWeather/WeatherWidget.swift). Open [WidgetPreviews.swift](PixelWeather/WidgetPreviews.swift) in Xcode to preview them.
 - [WeatherScene.swift](PixelWeather/WeatherScene.swift) draws smoke, stars, fog, lightning, and precipitation. [PixelArt.swift](PixelWeather/PixelArt.swift) defines palettes, symbols, and digits.
 - [WeatherStore.swift](PixelWeather/WeatherStore.swift) manages location, network requests, and cached data. [PixelWeatherApp.swift](PixelWeather/PixelWeatherApp.swift) and [Panels.swift](PixelWeather/Panels.swift) handle the interface, gestures, and event selection.
 - [Terrain.bin](PixelWeather/Terrain.bin) stores terrain, shoreline, snow, shading, and slope maps. [Artwork.json](PixelWeather/Artwork.json) holds palettes, cloud shapes, the boat, and lookup tables. The app renders each frame in Swift.

@@ -62,12 +62,17 @@
       let example: WidgetExample, size: WeatherWidget.Size
       var side: CGFloat = 158
       var selectedIndex = 0
+      private var height: CGFloat {
+        switch size {
+        case .small, .medium: side
+        case .large: side * 2 + 38
+        case .extraLargePortrait: side * 3 + 76
+        }
+      }
+
       var body: some View {
         WeatherWidget(day: example.forecast, size: size, selectedIndex: selectedIndex)
-          .frame(
-            width: size == .small ? side : side * 2 + 22,
-            height: size == .large ? side * 2 + 38 : side
-          )
+          .frame(width: size == .small ? side : side * 2 + 22, height: height)
           .clipShape(.rect(cornerRadius: 23, style: .continuous))
       }
     }
@@ -87,6 +92,12 @@
       }
       #Preview("Large · Selected hour", traits: .sizeThatFitsLayout) {
         WidgetPreview(example: .sunset, size: .large, selectedIndex: 3)
+      }
+      #Preview("Extra Large Portrait", traits: .sizeThatFitsLayout) {
+        WidgetPreview(example: .sunset, size: .extraLargePortrait)
+      }
+      #Preview("Extra Large Portrait · Selected hour", traits: .sizeThatFitsLayout) {
+        WidgetPreview(example: .sunset, size: .extraLargePortrait, selectedIndex: 3)
       }
     #endif
   #endif

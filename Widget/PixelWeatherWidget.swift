@@ -3,6 +3,10 @@ import WidgetKit
 
 extension WeatherWidget.Size {
   fileprivate init(_ family: WidgetFamily) {
+    if #available(iOS 27, *), family == .systemExtraLargePortrait {
+      self = .extraLargePortrait
+      return
+    }
     switch family {
     case .systemMedium: self = .medium
     case .systemLarge: self = .large
@@ -170,6 +174,12 @@ private struct WeatherEntryView: View {
 
 @main
 struct PixelWeatherWidget: Widget {
+  private var families: [WidgetFamily] {
+    var sizes: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge]
+    if #available(iOS 27, *) { sizes.append(.systemExtraLargePortrait) }
+    return sizes
+  }
+
   var body: some WidgetConfiguration {
     AppIntentConfiguration(
       kind: WidgetForecast.kind, intent: ForecastLocationIntent.self, provider: WeatherProvider()
@@ -180,7 +190,7 @@ struct PixelWeatherWidget: Widget {
     .description(
       Text("Weather for your current location or a city you choose.", tableName: "Widget")
     )
-    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    .supportedFamilies(families)
     .contentMarginsDisabled()
   }
 }

@@ -5,6 +5,8 @@ import SwiftUI
 struct WidgetDesigns {
   @MainActor static func main() {
     checkMotion()
+    checkPortrait()
+    checkSettledLandscape(.extraLargePortrait, transitions: [(0, 6), (6, 4), (4, 0)])
     checkSettledLandscape(.large, transitions: [(0, 5), (5, 4), (4, 0)])
     checkSettledLandscape(.medium, transitions: [(0, 1), (1, 2), (2, 3), (3, 4), (4, 0)])
     render(
@@ -35,13 +37,57 @@ struct WidgetDesigns {
     save(rows, to: "build/MediumSelection.png")
   }
 
+  @MainActor static func checkPortrait() {
+    let portrait = WeatherWidget.Size.extraLargePortrait
+    let large = WeatherWidget.Size.large
+    let medium = WeatherWidget.Size.medium
+    precondition(portrait.hourCount == 6)
+    precondition(medium.selectionKey(location: "current") == "mediumWidgetHour.current")
+    precondition(large.selectionKey(location: "current") == "largeWidgetHour.current")
+    let keys = [medium, large, portrait].flatMap { size in
+      ["current", "lisbon"].map { size.selectionKey(location: $0) }
+    }
+    precondition(Set(keys).count == 6)
+
+    // Both sizes must render the same controls, including the selected hour.
+    func footer(_ size: WeatherWidget.Size, selected: Int) -> Data {
+      let preview = WidgetPreview(example: .sunset, size: size, selectedIndex: selected)
+        .environment(\.locale, Locale(identifier: "en_GB"))
+      let renderer = ImageRenderer(content: preview)
+      renderer.scale = 2
+      let image = renderer.cgImage!
+      let bytes = image.dataProvider!.data! as Data
+      return bytes.suffix(110 * 2 * image.bytesPerRow)
+    }
+    for index in [0, 3] {
+      let reference = footer(large, selected: index)
+      let actual = footer(portrait, selected: index)
+      precondition(reference.count == actual.count)
+      // Rasterizing glyphs at a different vertical origin can round a channel by one.
+      precondition(zip(reference, actual).allSatisfy { abs(Int($0) - Int($1)) <= 1 })
+    }
+
+    let comparison = HStack(spacing: 24) {
+      WidgetPreview(example: .sunset, size: portrait)
+      WidgetPreview(example: .sunset, size: portrait, selectedIndex: 3)
+    }
+    .shadow(color: .ink.opacity(0.17), radius: 7, y: 4)
+    .padding(32)
+    .background(Color(hex: 0xe7ebef))
+    .environment(\.locale, Locale(identifier: "en_GB"))
+    save(comparison, to: "Report/PortraitWidget.png")
+  }
+
   @MainActor static func checkSettledLandscape(
     _ family: WeatherWidget.Size, transitions: [(Int, Int)]
   ) {
     let day = pragueEvening()
     let medium = family == .medium
-    let size = CGSize(width: 338, height: medium ? 158 : 353)
-    let canvas = medium ? CGSize(width: 158, height: 170) : CGSize(width: 338, height: 265)
+    let portrait = family == .extraLargePortrait
+    let size = CGSize(width: 338, height: medium ? 158 : (portrait ? 550 : 353))
+    let visibleHeight = medium ? size.height : size.height - 110
+    let canvas = CGSize(width: medium ? 158 : 338, height: visibleHeight + (medium ? 12 : 22))
+    let header: CGFloat = portrait ? 19 + 338 * 0.44 * 166 / 322 : (medium ? 49 : 30)
     func snapshot(_ view: some View) -> Data {
       let renderer = ImageRenderer(
         content: view.frame(width: size.width, height: size.height, alignment: .topLeading))
@@ -50,7 +96,8 @@ struct WidgetDesigns {
       // Exclude the header, footer and the medium widget's hourly rows.
       let bytes = image.dataProvider!.data! as Data
       var result = Data()
-      for y in (medium ? 180..<470 : 300..<570) {
+      let end = medium ? 470 : Int(visibleHeight - 53) * 3
+      for y in (medium ? 180 : 300)..<end {
         let start = y * image.bytesPerRow
         result.append(bytes[start..<(start + Int(canvas.width) * 3 * image.bitsPerPixel / 8)])
       }
@@ -73,10 +120,10 @@ struct WidgetDesigns {
       let frame = day.frame(at: Double(to))
       let expected = WeatherScene(
         frame: frame, base: Palette(frame, day.samples[to].kind).base,
-        headerHeight: medium ? 49 : 30, still: true, stillMotion: state
+        headerHeight: header, still: true, stillMotion: state
       )
       .frame(width: canvas.width, height: canvas.height)
-      .frame(height: medium ? 158 : 243, alignment: .top)
+      .frame(height: visibleHeight, alignment: .top)
       .clipped()
       let widget = WeatherWidget(day: day, size: family, selectedIndex: to, motion: sequence)
       let resting = snapshot(widget)

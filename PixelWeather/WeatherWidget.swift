@@ -6,14 +6,20 @@ import SwiftUI
 
 /// The host supplies the bounds and clips the outer corners.
 struct WeatherWidget: View {
-  enum Size {
-    case small, medium, large
+  enum Size: String {
+    case small, medium, large, extraLargePortrait
+
+    var hasFooter: Bool { self == .large || self == .extraLargePortrait }
+
+    func selectionKey(location: String) -> String {
+      "\(rawValue)WidgetHour.\(location)"
+    }
 
     var hourCount: Int {
       switch self {
       case .small: 0
       case .medium: 4
-      case .large: 6
+      case .large, .extraLargePortrait: 6
       }
     }
   }
@@ -47,7 +53,7 @@ struct WeatherWidget: View {
           .padding(.horizontal, 6 * scale)
           .padding(.vertical, 7 * scale)
         }
-      case .large:
+      case .large, .extraLargePortrait:
         ZStack(alignment: .bottom) {
           landscape
           VStack(spacing: 10 * scale) {
@@ -73,22 +79,29 @@ struct WeatherWidget: View {
 struct WidgetSceneLayout {
   let family: WeatherWidget.Size
   let scale: CGFloat, visibleHeight: CGFloat, headerHeight: CGFloat, canvasSize: CGSize
+  let temperatureWidth: CGFloat
 
   init(size: CGSize, family: WeatherWidget.Size) {
     self.family = family
-    let large = family == .large
     scale = size.width / (family == .small ? 158 : 338)
-    visibleHeight = large ? size.height - 110 * scale : size.height
-    headerHeight = (large ? 30 : 49) * scale
+    visibleHeight = family.hasFooter ? size.height - 110 * scale : size.height
+    if family == .extraLargePortrait {
+      // Reserve the same space for the pixel digits as the portrait app.
+      temperatureWidth = size.width * 0.44
+      headerHeight = 19 * scale + temperatureWidth * 166 / 322
+    } else {
+      temperatureWidth = (family == .large ? 113 : 67) * scale
+      headerHeight = (family == .large ? 30 : 49) * scale
+    }
     canvasSize = CGSize(
       width: family == .medium ? size.height : size.width,
-      height: visibleHeight + (large ? 22 : 12) * scale)
+      height: visibleHeight + (family.hasFooter ? 22 : 12) * scale)
   }
 }
 
 private struct WidgetLandscape: View {
   let day: Day, sample: Sample, frame: Frame, palette: Palette, layout: WidgetSceneLayout
-  private var large: Bool { layout.family == .large }
+  private var large: Bool { layout.family.hasFooter }
   private var scale: CGFloat { layout.scale }
   var motion: WidgetMotion?
   var locationStale = false
@@ -175,7 +188,7 @@ private struct WidgetLandscape: View {
             HStack(spacing: 7 * scale) {
               Text(day.data.place.name).font(
                 .system(size: (large ? 21 : 15) * scale, weight: .semibold))
-              if selected && large {
+              if selected && layout.family == .large {
                 Text(day.data.clock(sample.time, locale: locale))
                   .font(.system(size: 15 * scale, weight: .semibold))
                   .layoutPriority(1)
@@ -192,6 +205,10 @@ private struct WidgetLandscape: View {
               Text(sample.label(frame.moment)).font(
                 .system(size: (large ? 15 : 12) * scale, weight: .medium))
             }
+            if selected && layout.family == .extraLargePortrait {
+              Text(day.data.clock(sample.time, locale: locale))
+                .font(.system(size: 15 * scale, weight: .semibold))
+            }
           }
           .lineLimit(1).minimumScaleFactor(0.72)
           .shadow(color: .ink.opacity(0.85), radius: 1, y: 1)
@@ -200,7 +217,7 @@ private struct WidgetLandscape: View {
             spoken: DisplayPreferences.spoken(reading, locale: locale),
             value: Int(reading.value), color: palette.light
           )
-          .frame(width: (large ? 113 : 67) * scale)
+          .frame(width: layout.temperatureWidth)
         }
         .padding(inset)
         .accessibilityElement(children: .combine)
@@ -276,7 +293,7 @@ private struct HourlyOutlook: View {
         .accessibilityLabel(label)
         #if WIDGET
           Button(intent: SelectForecastHour(
-            time: selected ? 0 : sample.time, previousTime: selectedTime, medium: vertical,
+            time: selected ? 0 : sample.time, previousTime: selectedTime, size: size,
             locationKey: WidgetLocation(city: day.data.place).key)
           ) {
             column
