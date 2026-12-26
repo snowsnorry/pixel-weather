@@ -266,9 +266,36 @@ private func checkAlpenglow() {
       precondition(!muted.isEmpty && muted.count < lit.count)
       cloudy.weather = Blend(cloud: 1)
       precondition(accents(cloudy).isEmpty)
+
+      let sunrise = day.sky.events.first { $0.kind == .rise }!.time
+      func morning(_ minutes: Double) -> Frame {
+        day.frame(at: day.position(sunrise + minutes * 60))
+      }
+      let first = morning(-30), peach = morning(-10), rising = morning(0)
+      precondition(first.moment.solar == nil && glow(morning(-40)) == nil)
+      precondition(glow(morning(60)) == nil)
+      // The solar arc appears at sunrise, but the light must remain continuous.
+      let beforeRise = landscape.render(morning(-0.0001)).rgba
+      let afterRise = landscape.render(morning(0.0001)).rgba
+      precondition(beforeRise == afterRise)
+      let light = [first, peach, rising, morning(30)].map { frame in
+        accents(frame).filter { $0 < shore }
+      }
+      precondition(!light[0].isEmpty)
+      for (a, b) in zip(light, light.dropFirst()) {
+        precondition(a.count < b.count && a.last! / 276 < b.last! / 276)
+      }
+      // The summit is at x = 95. Light spreads mainly to its left at dawn.
+      let slope = light[3]
+      precondition(slope.filter { $0 % 276 < 95 }.count > slope.count / 2)
+      precondition(accents(rising).contains { $0 >= shore } == !rising.frozen)
+      precondition(brightness(first) < brightness(rising))
+      var overcast = rising
+      overcast.weather = Blend(cloud: 1)
+      precondition(glow(overcast) == nil)
     }
   }
-  print("Verified sunset light, receding twilight, cloud cover and seasonal reflections")
+  print("Verified sunrise and sunset light, twilight, cloud cover and seasonal reflections")
 }
 
 private func checkMoonlight() {

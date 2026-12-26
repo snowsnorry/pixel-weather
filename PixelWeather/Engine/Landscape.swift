@@ -95,7 +95,10 @@ struct Landscape {
     let lamp = sat(
       1 - ease(5.8, 6.6, h) + ease(0.05, 0.9, max(w.drops, w.flakes, murk)) + ease(18.4, 19.2, h))
     let lit = (1 - night) * (1 - sto * 0.85) * (1 - murk * 0.7)
-    let lx = max(-1, min(1, (sun.x - 66) / 40))
+    // Bring in the eastern light before the disk clears the horizon.
+    // The scene clock reaches 6 at sunrise regardless of day length.
+    let lx = h < 6 ? -ease(4.6, 6, h) : max(-1, min(1, (sun.x - 66) / 40))
+    let sunlight = sky * ease(6, 6.15, h)
     // At either horizon the lunar arc disappears. Fade the halo and the
     // light reaching the mountain before losing the disk's direction.
     let arcHeight = f.moment.moon.map { min($0.p, 1 - $0.p) } ?? 0
@@ -136,7 +139,7 @@ struct Landscape {
           let d = hypot(u - sun.x, worldY - sun.y)
           if d >= sun.r {
             o +=
-              exp(-(d - sun.r) / l[7]) * l[6] * sky * sat(2.22 - o)
+              exp(-(d - sun.r) / l[7]) * l[6] * sunlight * sat(2.22 - o)
               * ease(4, 26, v + (u < 48 ? 0 : 14))
           }
         }
