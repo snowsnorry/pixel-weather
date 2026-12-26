@@ -43,6 +43,8 @@ struct Example: Decodable {
     try await checkWidgetForecast()
     try checkHours()
     try checkDebugScene()
+    checkAtmosphere()
+    checkVegetation()
     checkEventDays()
     checkDaylightSummary()
     checkAdaptiveScene()
@@ -163,6 +165,174 @@ private func checkDebugScene() throws {
   let cloud = scene.makeDay().frame(at: 0)
   precondition(cloud.weather.cloud == 0.6 && cloud.weather.drops == 0)
   print("Verified debug presets, scene persistence, seasonal daylight, ice, wind and precipitation")
+}
+
+private func checkAtmosphere() {
+  let scene = DebugScene.Preset.sunbreaks.scene
+  let day = scene.makeDay()
+  let frame = day.frame(at: scene.hour)
+  let terrain = Artwork.data("Terrain", "bin")
+  for grid in [SceneGrid(), SceneGrid(height: 427, header: 110)] {
+    let landscape = Landscape(grid: grid)
+    let first = landscape.render(frame)
+    var moved = frame
+    moved.drift = 70
+    let second = landscape.render(moved)
+    let start = first.rgba, end = second.rgba
+    // Moving clouds may obscure the sky, but leave open air unchanged.
+    let clear = first.sky.indices.filter { first.sky[$0] && second.sky[$0] }
+    precondition(!clear.isEmpty && clear.allSatisfy { start[$0] == end[$0] })
+    // The moving shadow darkens new parts of the mountain and uncovers others.
+    let ridge = (0..<(276 * 142)).filter { terrain[$0] == 1 }.map { $0 + grid.extraSky * 276 }
+    precondition(ridge.contains { start[$0] < end[$0] })
+    precondition(ridge.contains { start[$0] > end[$0] })
+    precondition(start.suffix(grid.lake * 276) != end.suffix(grid.lake * 276))
+    save(start, "sunbreaks-\(grid.height)")
+    save(end, "sunbreaks-\(grid.height)-moved")
+
+    let night = day.frame(at: 0)
+    var shifted = night
+    shifted.drift = moved.drift
+    let dark = landscape.render(night).rgba
+    let later = landscape.render(shifted).rgba
+    precondition(ridge.allSatisfy { dark[$0] == later[$0] })
+  }
+
+  checkWind(frame)
+  print("Verified moving cloud shadows, open sky, gust intervals, synchronization and calm")
+}
+
+private func checkWind(_ input: Frame) {
+  var frame = input
+  frame.towardViewer = 0
+  for (speed, bounds) in [
+    (2.0, 8.0...14.0), (4.0, 5.0...8.0), (7.0, 3.0...5.0),
+    (12.0, 2.0...3.0), (20.0, 1.2...2.0), (30.0, 0.8...1.5),
+  ] {
+    frame.wind = speed
+    var reversed = frame
+    reversed.wind = -speed
+    var motion = SceneMotion(), mirror = SceneMotion()
+    var peaks = [Double]()
+    var last = 0.0, rising = false
+    for i in 0...3600 {
+      let time = Double(i) / 30
+      let previous = motion
+      motion.advance(to: time, frame: frame)
+      mirror.advance(to: time, frame: reversed)
+      let gust = motion.gust
+      let left = gust.at(x: 0.1, row: 0.5)
+      precondition(abs(left - mirror.gust.at(x: 0.9, row: 0.5)) < 1e-8)
+      precondition(abs(motion.drift + mirror.drift) < 1e-8)
+      if rising && gust.strength <= last { peaks.append(time) }
+      rising = gust.strength > last
+      last = gust.strength
+      if i > 0 && gust.strength > 0.7 {
+        precondition(motion.drift - previous.drift > speed / 30)
+        precondition(motion.waves - previous.waves > (0.24 + 2.2 * tanh(speed / 11)) / 30)
+      }
+      if speed >= 15 {
+        precondition(gust.sway(x: 34, near: true) > 0 && gust.sway(x: 264, near: false) > 0)
+        if gust.at(x: 525.0 / 688, row: 0) > 0.7 {
+          precondition(motion.smokeLean > 80)
+        }
+      }
+    }
+    let intervals = zip(peaks.dropFirst(), peaks).map(-)
+    precondition(intervals.count >= 7 && intervals.max()! - intervals.min()! > 0.1)
+    // Peak times are sampled at 30 Hz.
+    precondition(intervals.allSatisfy {
+      $0 >= bounds.lowerBound - 0.04 && $0 <= bounds.upperBound + 0.04
+    })
+  }
+
+  var motion = SceneMotion()
+  frame.wind = 0
+  for i in 0...300 {
+    motion.advance(to: Double(i) / 30, frame: frame)
+    precondition(motion.drift == 0 && motion.smokeLean == 0 && motion.gust.strength == 0)
+    precondition(motion.gust.sway(x: 34, near: true) == 0)
+  }
+  frame.towardViewer = 15
+  motion.advance(to: 0, frame: frame)
+  motion.advance(to: 0.1, frame: frame)
+  precondition(motion.drift == 0 && motion.applying(to: frame).depthDrift > 0)
+  frame.towardViewer = 0
+  frame.wind = 20
+  motion.advance(to: 0, frame: frame)
+  for i in 1...120 {
+    if i == 61 { frame.wind = -20 }
+    let previous = motion
+    motion.advance(to: Double(i) / 30, frame: frame)
+    precondition(abs(motion.drift - previous.drift) < 1.1 && motion.waves > previous.waves)
+    if i == 61 { precondition(motion.wind > 0) }
+  }
+  precondition(motion.wind < 0)
+  motion.advance(to: 0, frame: frame)
+  precondition(motion.drift == 0 && motion.waves == 0 && motion.smokePhase == 0)
+}
+
+private func checkVegetation() {
+  let terrain = Artwork.data("Terrain", "bin")
+  let size = 276 * 216
+  // A light breeze lets the stem spring back past vertical.
+  precondition((0...80).contains {
+    Gust(cycles: Double($0) / 80, wind: 4).sway(x: 34, near: true) < -0.1
+  })
+  let original = Array(terrain.prefix(size))
+  var bank = Array(terrain[size..<(2 * size)])
+  let plants = Vegetation(grid: SceneGrid(), materials: original, bank: &bank)
+  let baseMask = bank.map(UInt32.init)
+  var peakGust = Gust()
+  for sign in [-1, 1] {
+    var tree = [Int](), reed = [Int]()
+    for step in 0...80 {
+      let gust = Gust(cycles: Double(step) / 80, wind: Double(sign) * 7)
+      var mat = original
+      let offsets = plants.canopy(gust, materials: &mat)
+      let tip = 84 * 276 + 264
+      let dx = (-4...4).filter { mat[tip + $0] == 4 }
+      precondition(dx.count == 1)
+      tree.append(sign * dx[0])
+      if !offsets.isEmpty {
+        precondition(Int(offsets[tip + dx[0]]) == -dx[0])
+        precondition(mat[(132 * 276)...] == original[(132 * 276)...])
+      }
+      var mask = baseMask
+      plants.drawReeds(gust, ink: 1, pixels: &mask)
+      let head = 150 * 276 + 34
+      let shift = (-9...9).filter { mask[head + $0] == 1 }
+      precondition(shift.count == 1)
+      reed.append(sign * shift[0])
+      precondition(mask[(203 * 276)...] == baseMask[(203 * 276)...])
+    }
+    for motion in [tree, reed] {
+      let peak = motion.firstIndex(of: motion.max()!)!
+      precondition(motion[peak] >= 2)
+      precondition(motion[peak...].contains { $0 <= motion[peak] - 2 })
+    }
+    let treePeak = tree.firstIndex(of: tree.max()!)!
+    let reedPeak = reed.firstIndex(of: reed.max()!)!
+    precondition((reedPeak < treePeak) == (sign > 0))
+    if sign > 0 { peakGust = Gust(cycles: Double(treePeak) / 80, wind: 7) }
+  }
+  // Use a cloudless sky so the moving tip exposes open sky rather than a cloud.
+  let scene = DebugScene.Preset.moon.scene
+  var frame = scene.makeDay().frame(at: scene.hour)
+  let grid = SceneGrid(height: 427, header: 110)
+  let landscape = Landscape(grid: grid)
+  for ice in [false, true] {
+    frame.frozen = ice
+    frame.gust = Gust()
+    let resting = landscape.render(frame)
+    frame.gust = peakGust
+    let bent = landscape.render(frame)
+    let tip = (grid.extraSky + 84) * 276 + 264
+    precondition(!resting.sky[tip] && bent.sky[tip])
+    let lake = grid.lake * 276
+    precondition((resting.rgba.suffix(lake) == bent.rgba.suffix(lake)) == ice)
+  }
+  print("Verified anchored reeds and trees, wind reversal, rebound and frozen shoreline")
 }
 
 func checkForecast(_ path: String) throws {

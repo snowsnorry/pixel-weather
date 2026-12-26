@@ -20,6 +20,7 @@ struct SceneGrid: Equatable {
 struct Landscape {
   let grid: SceneGrid
   private let art = Artwork.shared
+  private let vegetation: Vegetation
   private let mat, bank, snow: [UInt8], base, turn, grain, edge, galaxy: [Double]
   private static let terrain = Artwork.data("Terrain", "bin")
   init(grid: SceneGrid = SceneGrid()) {
@@ -36,7 +37,9 @@ struct Landscape {
     }
     let m = expand(data.prefix(n), sky: 0, lake: 12)
     mat = m
-    bank = Array(repeating: 0, count: above + below) + data[n..<2 * n]
+    var foreground = Array(repeating: 0, count: above + below) + data[n..<2 * n]
+    vegetation = Vegetation(grid: grid, materials: m, bank: &foreground)
+    bank = foreground
     // Sample the hand-drawn frozen lake independently of the mountain.
     var winter = Array(repeating: UInt8(0), count: above)
     winter.reserveCapacity(m.count)
@@ -98,6 +101,8 @@ struct Landscape {
     let dim = max(night, ease(18.3, 19, h))
     let white = ice ? 1 - night * 0.45 : 0
     let glow = (1 - cos(Double(f.phase) * .pi / 4)) * 0.5
+    var mat = self.mat
+    let offsets = skyOnly ? [] : vegetation.canopy(f.gust, materials: &mat)
     var tone = [Double](repeating: 0, count: skyOnly ? 276 * rows : mat.count)
     var open =
       skyOnly ? Array(repeating: true, count: tone.count) : mat.prefix(276 * rows).map { $0 == 0 }
@@ -111,8 +116,9 @@ struct Landscape {
         let u = unit(x)
         let i = y * 276 + x
         let m = skyOnly ? 0 : mat[i]
-        let b = base[i]
-        let n = turn[i]
+        let source = offsets.isEmpty ? i : i + Int(offsets[i])
+        let b = base[source]
+        let n = turn[source]
         var o = skyTone
         if m <= 1 && sun.alpha > 0 && sky > 0 {
           let d = hypot(u - sun.x, worldY - sun.y)
@@ -161,7 +167,19 @@ struct Landscape {
         tone[i] = Double(Float(o))
       }
     }
-    clouds(f, &tone, &open, l[8], lx, sto, night, murk, skyOnly: skyOnly)
+    let shadows = clouds(f, &tone, &open, mat, l[8], lx, sto, night, murk, sun: sun, skyOnly: skyOnly)
+    if let shadows {
+      for y in 0..<rows {
+        let row = shadows.row(at: unit(y))
+        guard row.strength > 0 else { continue }
+        for x in 0..<276 {
+          let i = y * 276 + x
+          let m = mat[i]
+          guard (1...4).contains(m) || (6...8).contains(m) else { continue }
+          tone[i] -= min(0.48, tone[i] * 0.42) * shadows.sample(x: x, row: row)
+        }
+      }
+    }
     if !skyOnly && mist > 0.02 {
       for y in (grid.shore - 38)..<grid.shore {
         let v = unit(y - grid.extraSky)
@@ -212,27 +230,34 @@ struct Landscape {
         lightX = body.x
       }
     }
-    if !skyOnly && !ice { water(f, &tone, l[1], l[0], night, sto, lightX, shine * l[10]) }
+    if !skyOnly && !ice {
+      water(f, &tone, l[1], l[0], night, sto, lightX, shine * l[10], shadows)
+    }
     for disk in disks { tone[disk.index] = disk.tone }
     var pixels = [UInt32](repeating: 0, count: tone.count)
     for i in tone.indices {
       let m = mat[i]
-      if !skyOnly && ice && (i >= 276 * grid.shore || (m == 1 && snow[i] > 0)) {
-        pixels[i] = rgb[3 + Int(snow[i])]
+      let source = offsets.isEmpty ? i : i + Int(offsets[i])
+      if !skyOnly && ice && (i >= 276 * grid.shore || (m == 1 && snow[source] > 0)) {
+        pixels[i] = rgb[3 + Int(snow[source])]
         continue
       }
       if !skyOnly && !ice && bank[i] > 0 {
         pixels[i] = rgb[0]
         continue
       }
-      let v = max(0, min(3, tone[i] + grain[i] * 0.18))
+      let texture = m == 4 ? source : i
+      let v = max(0, min(3, tone[i] + grain[texture] * 0.18))
       let k = Int(v)
-      let threshold = art.screen(i % 276, i / 276)
+      let threshold = art.screen(texture % 276, texture / 276)
       if !skyOnly && ice && ((1...4).contains(m) || m == 8) {
         pixels[i] = rgb[4 + min(4, Int(v * 1.4 + threshold))]
       } else {
         pixels[i] = rgb[min(3, k + ((v - Double(k) - 0.06) / 0.88 > threshold ? 1 : 0))]
       }
+    }
+    if !skyOnly && !ice {
+      vegetation.drawReeds(f.gust, ink: rgb[0], pixels: &pixels)
     }
     return Pixels(rgba: pixels, sky: open)
   }
@@ -240,9 +265,9 @@ struct Landscape {
 
 extension Landscape {
   private func clouds(
-    _ f: Frame, _ t: inout [Double], _ open: inout [Bool], _ cloud: Double, _ lx: Double,
-    _ sto: Double, _ night: Double, _ murk: Double, skyOnly: Bool
-  ) {
+    _ f: Frame, _ t: inout [Double], _ open: inout [Bool], _ mat: [UInt8], _ cloud: Double, _ lx: Double,
+    _ sto: Double, _ night: Double, _ murk: Double, sun: SkyDisk, skyOnly: Bool
+  ) -> CloudShadow? {
     let rows = open.count / 276
     let h = f.moment.scene
     let times: [Double] = [0, 6, 8, 10, 12, 14, 17, 19.5, 21, 24]
@@ -251,15 +276,21 @@ extension Landscape {
     let fair =
       mix(weights[j - 1], weights[j], ease(times[j - 1], times[j], h)) * (1 - ease(0.55, 1, sto))
       * (1 - murk)
+    var shadows = skyOnly ? nil : CloudShadow(sun: sun, weather: f.weather, grid: grid, fair: fair)
     if fair > 0.01 {
       for c in art.clouds {
         let ox = wrap(c.x + (h - 13) * c.drift + f.drift * 0.25 + 40, 218) - 40
         let x0 = max(0, Int(floor((ox - 25 * c.s) * 2)))
         let x1 = min(275, Int(ceil((ox + 25 * c.s) * 2)))
         guard x0 <= x1 else { continue }
+        shadows?.add(c, at: ox)
         // Keep fair-weather clouds near the mountain as the sky grows,
         // leaving the upper part of the arc clear at solar noon.
-        let center = c.y + Double(grid.extraSky) * (0.46 + (c.y - 45) * 0.006)
+        // Wind along the viewing axis moves cloud detail in depth without
+        // inventing sideways drift. Keep each cloud near its original layer.
+        let depth = f.depthDrift * 0.035
+        let rise = 2 * (sin(c.seed + depth) - sin(c.seed))
+        let center = c.y + Double(grid.extraSky) * (0.46 + (c.y - 45) * 0.006) - rise
         let top = max(0, Int((center - 18 * c.s) * 2))
         guard top < rows else { continue }
         for y in top...min(rows - 1, Int(center * 2)) {
@@ -282,30 +313,34 @@ extension Landscape {
               continue
             }
             let under = ease(-5 * c.s, 0.5, ly) * mix(0.95, 0.35, sto)
-            let wisp = (fbm(px / 2.6 + c.seed, ly / 1.5) - 0.5) * 0.7
+            let wisp = (fbm(px / 2.6 + c.seed, ly / 1.5 + depth) - 0.5) * 0.7
             open[i] = false
             t[i] = Double(Float(min(3.1, max(0, cloud - 0.9 * sto + shade * 0.75 + wisp - under))))
           }
         }
       }
     }
-    guard sto > 0.01 else { return }
+    shadows?.softenEdges()
+    guard sto > 0.01 else { return shadows }
     for layer in 0..<3 {
       let k = Double(layer)
       let bot = mix(-18 - k * 4, [45, 32, 18][layer] * Double(grid.shore) / 142, sto)
       let dark = [1.0, 0.62, 0.22][layer] + f.weather.snow * 0.35 * (1 - night)
       let offset = h * (3 + k * 3) - f.drift * (0.25 + k * 0.1)
+      let depth = f.depthDrift * (0.08 + k * 0.025)
       for x in 0..<276 {
         let u = unit(x) + offset
         let q = u / [7.2, 10.5, 14][layer] + k * 1.7
         let belly = sqrt(abs(sin(q + sin(q * 0.37) * 1.2))) * (3 + k * 1.2)
         let bottom =
-          bot + belly + (noise(u / 20, 2 + k) - 0.5) * 12 + (noise(u / 1.8, 8 + k) - 0.5) * 1.6
+          bot + belly + (noise(u / 20, 2 + k + depth * 0.25) - 0.5) * 12
+          + (noise(u / 1.8, 8 + k + depth) - 0.5) * 1.6
         for y in 0..<min(rows, max(0, Int(ceil(bottom * 2)))) where skyOnly || mat[y * 276 + x] == 0
         {
           let i = y * 276 + x
           let v = unit(y)
-          let o = dark + (fbm(u / 10, v / 4 + k * 5) - 0.45) * 0.75 + ease(9, 0, bottom - v) * 0.62
+          let o = dark + (fbm(u / 10, v / 4 + k * 5 + depth) - 0.45) * 0.75
+            + ease(9, 0, bottom - v) * 0.62
           open[i] = false
           t[i] = Double(Float(mix(t[i], o, ease(0, 0.3, sto) * (1 - 0.7 * night))))
         }
@@ -322,13 +357,14 @@ extension Landscape {
         }
       }
     }
+    return shadows
   }
 
   private func water(
     _ f: Frame, _ tone: inout [Double], _ horizon: Double, _ top: Double, _ night: Double,
-    _ sto: Double, _ lightX: Double, _ light: Double
+    _ sto: Double, _ lightX: Double, _ light: Double, _ shadows: CloudShadow?
   ) {
-    let wind = min(1, abs(f.wind) / 14)
+    let wind = min(1, hypot(f.wind, f.towardViewer) / 14)
     let t = f.wave
     let rain = f.weather.drops
     let waves = (0..<grid.lake).map { row in
@@ -349,6 +385,7 @@ extension Landscape {
       // to a new texture across the whole lake on the same frame.
       let ripple = n * 3.7 + t * 0.75
       let wob = waves[row]
+      let projected = shadows?.row(at: unit(grid.shore) + u * 14)
       let sy = grid.shore - 1 - Int((n * 1.55).rounded())
       for x in 0..<276 {
         let i = y * 276 + x
@@ -359,7 +396,9 @@ extension Landscape {
         }
         let chop =
           sin(ux * 0.33 + d * 0.9 + t * 2.618) * 0.5 + sin(ux * 0.17 - d * 0.6 - t * 5.235) * 0.5
-        let sx = min(275, max(0, Int((Double(x) + (wob + chop * 0.9) * amp * 2).rounded())))
+        let gust = f.gust.at(x: Double(x) / 276, row: u)
+        let offset = (wob + chop * (0.9 + 1.15 * gust)) * amp * 2
+        let sx = min(275, max(0, Int((Double(x) + offset).rounded())))
         var o = mix(tone[sy * 276 + sx], mix(horizon, top, u), 0.16 + u * 0.14) - 0.22 - u * 0.2
         let glint =
           noise(ux / (5 + u * 4) + ripple, n * (0.8 - u * 0.35)) + sin(
@@ -370,10 +409,16 @@ extension Landscape {
           o -= 0.27 * (1 - rain * 0.7)
         }
         if let path { o = path.illuminate(o, x: x, row: row, ripple: glint) }
+        if let shadows, let projected {
+          o -= 0.29 * shadows.sample(x: x, row: projected)
+        }
+        o += gust * (glint - 0.56) * 1.55
         tone[i] = Double(Float(o))
       }
     }
+    let lift = f.gust.at(x: 0.41, row: 20 / Double(grid.lake))
     let by = grid.shore + 16 + (max(rain, wind) > 0.4 && sin(t * 5.235) > 0 ? 1 : 0)
+      - Int((1.6 * lift).rounded())
     let wood = mix(2.9, 1.5, max(night, sto * 0.6))
     let parts: [Character: Double] = [
       "h": wood, "m": wood * 0.55, "s": wood * 0.75, "k": 0.2, "L": mix(2.6, 1.3, night),

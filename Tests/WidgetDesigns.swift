@@ -115,7 +115,7 @@ struct WidgetDesigns {
       for i in 0..<WidgetMotion.count {
         let time = Double(i) * WidgetMotion.step
         let position = mix(Double(from), Double(to), ease(0, WidgetMotion.travel, time))
-        state.advance(to: time, wind: day.frame(at: position).wind)
+        state.advance(to: time, frame: day.frame(at: position))
       }
       let frame = day.frame(at: Double(to))
       let expected = WeatherScene(

@@ -34,24 +34,6 @@ struct WeatherScene: View {
   }
 }
 
-// Wind changes during an hour transition. The final time alone cannot
-// reproduce the accumulated motion of the lake, snow and fog.
-struct SceneMotion {
-  private var last = 0.0
-  private(set) var elapsed = 0.0, wind = 0.0, drift = 0.0, waves = 0.0
-
-  mutating func advance(to time: Double, wind target: Double) {
-    let dt = max(0, min(time - last, 0.1))
-    if time == 0 { self = SceneMotion() }
-    if last == 0 { wind = target }
-    elapsed += dt
-    last = time
-    wind += (target - wind) * (1 - exp(-5 * dt))
-    drift += wind * dt
-    waves += dt * (0.24 + abs(wind) * 0.22)
-  }
-}
-
 // WidgetKit animates changes between archived views. Render the same two
 // seconds of weather up front, on the artwork's pixel grid.
 struct WidgetMotion {
@@ -163,7 +145,7 @@ private final class Painter {
     if let stillMotion {
       motion = stillMotion
     } else {
-      motion.advance(to: time, wind: frame.wind)
+      motion.advance(to: time, frame: frame)
     }
     if time == 0 { printTime = -1 }
     let elapsed = motion.elapsed, wind = motion.wind, drift = motion.drift
@@ -171,13 +153,9 @@ private final class Painter {
     let w = frame.weather
     if elapsed - printTime >= 0.08 || previous?.moment.scene != m.scene || previous?.weather != w
       || previous?.phase != frame.phase || previous?.frozen != frame.frozen
-      || previous?.wind != frame.wind
+      || previous?.wind != frame.wind || previous?.towardViewer != frame.towardViewer
     {
-      var f = frame
-      f.wave = motion.waves
-      f.wind = wind
-      f.drift = drift
-      let p = landscape.render(f)
+      let p = landscape.render(motion.applying(to: frame))
       image = Image(decorative: p.image, scale: 1).interpolation(.none)
       visible = p.sky
       previous = frame
@@ -279,11 +257,11 @@ private final class Painter {
         endPoint: CGPoint(x: 0, y: height)))
   }
   private func smoke(_ ctx: inout GraphicsContext, _ t: Double, _ dark: Bool) {
-    let lean = 76 * tanh(motion.wind / 9)
+    let lean = motion.smokeLean
     let dither = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
     for j in 0..<8 {
       let i = Double(j)
-      let age = wrap(t * 0.35 + i / 8, 1)
+      let age = wrap(motion.smokePhase + i / 8, 1)
       let x = 525 + age * (lean + 11 * sin(t * 2.9 - age * 10)) + 4 * sin(t * 4 - age * 13)
       let y = 281 - age * (81 - abs(lean) * 0.38)
       let r = 4 + age * 10 + sin(age * 12 + i)

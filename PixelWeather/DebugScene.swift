@@ -99,6 +99,7 @@ struct DebugScene: Codable, Equatable {
 
   enum Preset: String, CaseIterable {
     case summer = "Summer Day"
+    case sunbreaks = "Sunbreaks & Gusts"
     case golden = "Golden Hour"
     case moon = "Moonlight"
     case morning = "Winter Morning"
@@ -111,6 +112,8 @@ struct DebugScene: Codable, Equatable {
       var scene = DebugScene()
       switch self {
       case .summer: break
+      case .sunbreaks:
+        scene.conditions = Conditions(kind: .cloud, cloud: 45, speed: 7)
       case .golden:
         scene.hour = 19.75
         scene.conditions.temperature = 20

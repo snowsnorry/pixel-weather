@@ -168,7 +168,8 @@ struct SkyDisk {
 
 struct Frame: Equatable {
   var moment: Moment, phase: Int, weather: Blend, frozen: Bool
-  var drift = 0.0, wind = 0.0, wave = 0.0
+  var drift = 0.0, wind = 0.0, wave = 0.0, towardViewer = 0.0, depthDrift = 0.0
+  var gust = Gust()
 }
 struct Pixels {
   let rgba: [UInt32], sky: [Bool]

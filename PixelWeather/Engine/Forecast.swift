@@ -15,6 +15,7 @@ struct Sample: Codable, Identifiable {
     precipitation: Double, cloud: Double, interval: Double
   var id: Double { time }
   var wind: Double { -speed * sin(direction * .pi / 180) }
+  var towardViewer: Double { speed * cos(direction * .pi / 180) }
   func windLabel(locale: Locale) -> String {
     if speed < 0.1 { return String(localized: "Calm") }
     let arrow = Array("↓↙←↖↑↗→↘")[Int((wrap(direction, 360) / 45).rounded()) % 8]
@@ -178,7 +179,7 @@ struct Day {
     b.blend(u, into: &weather)
     return Frame(
       moment: sky.at(mix(a.time, b.time, p)), phase: sky.phase, weather: weather, frozen: frozen,
-      wind: mix(a.wind, b.wind, p))
+      wind: mix(a.wind, b.wind, p), towardViewer: mix(a.towardViewer, b.towardViewer, p))
   }
 }
 

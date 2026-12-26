@@ -62,6 +62,11 @@ final class PixelWeatherUITests: XCTestCase {
       let snow = app.buttons["scene.snow"]
       XCTAssertTrue(snow.waitForExistence(timeout: 4))
       XCTAssertEqual(app.buttons["scene.close"].frame.minY, horizon, accuracy: 1)
+      app.buttons["scene.presets"].tap()
+      app.buttons["Sunbreaks & Gusts"].tap()
+      XCTAssertTrue(app.sliders["scene.Cloud cover"].waitForExistence(timeout: 4))
+      XCTAssertTrue(city.label.contains("Partly cloudy"))
+      capture("Sunbreaks and gusts")
       snow.tap()
       XCTAssertTrue(app.sliders["scene.Intensity"].exists)
       app.sliders["scene.Temperature"].adjust(toNormalizedSliderPosition: 0.25)
