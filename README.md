@@ -55,7 +55,7 @@ The first card always shows **Current location**. If location access is off, tap
 
 Touch and hold a saved city to reorder it below **Current location**. Swipe left to reveal **Delete**, or swipe all the way to remove it. Removing the active city keeps its forecast on the dashboard and widgets. After upgrading, the list starts with only **Current location** and your existing selection stays active.
 
-Tap the wind and daylight summary on the main screen for the update time, time zone, data sources, and licenses.
+Tap the wind and daylight summary to see the Moon phase and upcoming events grouped by local date. Each card shows the forecast landscape at the event time. Tap a card to jump to that moment on the timeline. The sheet also shows the time zone, the forecast update time, and a link to **Sources and licenses**.
 
 ## Language, units, and time
 

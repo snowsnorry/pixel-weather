@@ -173,12 +173,15 @@ struct Astronomy {
       * sin(2 * d * rad) + 0.214 * sin(2 * l * rad) + 0.11 * sin(d * rad)
     phase = Int(wrap((angle / 45).rounded(), 8))
   }
+  func next(_ kind: SkyEvent.EventKind, from time: Double) -> SkyEvent? {
+    all.first { $0.time >= time && $0.kind == kind }
+  }
   func at(_ t: Double) -> Moment {
     func before(_ kind: SkyEvent.EventKind) -> Double? {
       all.last { $0.kind == kind && $0.time <= t }?.time
     }
     func after(_ kind: SkyEvent.EventKind) -> Double? {
-      all.first { $0.kind == kind && $0.time >= t }?.time
+      next(kind, from: t)?.time
     }
     func fraction(_ a: Double, _ b: Double) -> Double { sat((t - a) / max(0.001, b - a)) }
     func arc(_ rise: SkyEvent.EventKind, _ peak: SkyEvent.EventKind, _ set: SkyEvent.EventKind)

@@ -42,6 +42,8 @@ struct Example: Decodable {
     try await checkWidgetLocations()
     try await checkWidgetForecast()
     try checkHours()
+    checkEventDays()
+    checkDaylightSummary()
     checkAdaptiveScene()
     checkSkyArcs()
     checkLakeContinuity()
@@ -128,6 +130,56 @@ func checkForecast(_ path: String) throws {
   precondition(forecast.window(at: now + 5 * 86400).isEmpty)
   try JSONEncoder().encode(forecast).write(to: URL(fileURLWithPath: "build/cached.json"))
   print("Verified forecast decoding and expiry for", path)
+}
+
+func checkDaylightSummary() {
+  let evening = ISO8601DateFormatter().date(from: "2026-12-26T17:42:00+01:00")!.timeIntervalSince1970
+  let hours = (-12...36).map { hour in
+    Sample(
+      time: evening - 42 * 60 + Double(hour) * 3600, temperature: 9, code: 3,
+      speed: 1, direction: 90, precipitation: 0, cloud: 100, interval: 3600)
+  }
+  let forecast = Forecast(
+    place: Place(name: "Prague 8", latitude: 50.107, longitude: 14.475),
+    timezone: "Europe/Prague", updated: evening, fetched: evening, current: hours[12], hours: hours)
+  let day = Day(forecast, at: evening)!
+  let locale = Locale(identifier: "en_GB")
+  precondition(forecast.clock(day.samples.last!.time, locale: locale) == "16:00")
+  precondition(day.daylight.map(\.kind) == [.rise, .set])
+  let sunset = day.daylight[1]
+  precondition(forecast.clock(sunset.time, locale: locale) == "16:05")
+  precondition(sunset.time > day.samples.last!.time)
+  precondition(!day.sky.events.contains { $0.kind == .set })
+
+  let morning = Day(forecast, at: evening - 9 * 3600)!
+  precondition(morning.daylight.map(\.kind) == [.set, .rise])
+  precondition(morning.daylight[1].time > morning.samples.last!.time)
+  precondition(!morning.sky.events.contains { $0.kind == .rise })
+  print("Verified Prague sunrise and sunset beyond the selectable forecast")
+}
+
+func checkEventDays() {
+  // The sunset and moonrise both fall on the following UTC date in Honolulu.
+  let now = ISO8601DateFormatter().date(from: "2026-12-26T23:15:00Z")!.timeIntervalSince1970
+  let hours = (0...24).map { hour in
+    Sample(
+      time: now - 900 + Double(hour) * 3600, temperature: 24, code: hour < 5 ? 0 : 61,
+      speed: 3, direction: 90, precipitation: hour < 5 ? 0 : 1, cloud: 50, interval: 3600)
+  }
+  let forecast = Forecast(
+    place: Place(name: "Honolulu", latitude: 21.31, longitude: -157.86),
+    timezone: "Pacific/Honolulu", updated: now, fetched: now, current: hours[0], hours: hours)
+  let day = Day(forecast, at: now)!
+  let groups = day.eventDays
+  precondition(groups.map { forecast.calendar.component(.day, from: $0.date) } == [26, 27])
+  precondition(groups.flatMap { $0.events.map(\.id) } == day.sky.events.map(\.id))
+  precondition(groups[0].events.contains { $0.kind == .set })
+  precondition(groups[1].events.contains { $0.kind == .rise })
+  let sunset = groups[0].events.first { $0.kind == .set }!
+  let frame = day.frame(at: day.position(sunset.time))
+  precondition(frame.moment == day.sky.at(sunset.time))
+  precondition(frame.weather.rain > 0 && frame.weather.rain < 1)
+  precondition(Day(forecast, at: hours.last!.time)!.eventDays.isEmpty)
 }
 
 func checkHours() throws {

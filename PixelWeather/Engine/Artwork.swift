@@ -123,11 +123,11 @@ struct Blend: Equatable {
     }
   }
 }
-struct Arc: Decodable {
+struct Arc: Decodable, Equatable {
   var p, alt: Double
   var opacity: Double? = nil
 }
-struct Moment: Decodable {
+struct Moment: Decodable, Equatable {
   var scene: Double
   var solar, moon: Arc?
   var night: Bool
@@ -166,7 +166,7 @@ struct SkyDisk {
   }
 }
 
-struct Frame {
+struct Frame: Equatable {
   var moment: Moment, phase: Int, weather: Blend, frozen: Bool
   var drift = 0.0, wind = 0.0, wave = 0.0
 }

@@ -157,12 +157,22 @@ final class PixelWeatherUITests: XCTestCase {
         thenDragTo: scale.coordinate(withNormalizedOffset: CGVector(dx: 0.66, dy: 0.5)))
       XCTAssertFalse((scale.value as? String ?? "").contains("Now"))
       app.buttons["events"].tap()
+      let close = app.buttons["events.close"]
+      XCTAssertTrue(close.waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["events.sources"].exists)
+      close.tap()
+      XCTAssertTrue(app.buttons["events"].waitForExistence(timeout: 5))
+      app.buttons["events"].tap()
       let sunset = app.buttons.matching(
-        NSPredicate(format: "label CONTAINS 'Sunset' OR label CONTAINS 'Sunrise'")
+        NSPredicate(format: "identifier IN %@", ["event.set", "event.rise"])
       ).firstMatch
       XCTAssertTrue(sunset.waitForExistence(timeout: 5))
+      let time = try XCTUnwrap(sunset.staticTexts.allElementsBoundByIndex.last?.label)
       sunset.tap()
       XCTAssertTrue(play.waitForExistence(timeout: 5))
+      let selectedTime = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "value BEGINSWITH %@", time), object: scale)
+      wait(for: [selectedTime], timeout: 5)
       app.terminate()
       app.launchEnvironment = [:]
       app.launchArguments = english + ["--test-offline"]

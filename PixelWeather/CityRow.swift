@@ -138,7 +138,7 @@ private struct CityLabel: View {
     .padding(.horizontal, 16).padding(.vertical, 12)
     .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
     .background {
-      CardSky(frame: frame, running: running)
+      CardScene(frame: frame, running: running, framing: .sky)
       LinearGradient(
         colors: [.black.opacity(0.24), .clear, .black.opacity(0.36)],
         startPoint: .top, endPoint: .bottom)
@@ -152,9 +152,12 @@ private struct CityLabel: View {
   }
 }
 
-private struct CardSky: View {
+struct CardScene: View {
+  enum Framing { case sky, horizon, solarNoon }
   let frame: Frame?
   let running: Bool
+  let framing: Framing
+  private var skyOnly: Bool { framing == .sky }
   @Environment(\.accessibilityReduceMotion) private var reduced
   @State private var image: CGImage?
   @State private var origin = Date.now
@@ -166,7 +169,7 @@ private struct CardSky: View {
   }()
 
   private struct RenderKey: Equatable {
-    let scene: Double?, weather: Blend?, running: Bool, moving: Bool
+    let frame: Frame?, skyOnly: Bool, running: Bool, moving: Bool
   }
 
   var body: some View {
@@ -174,10 +177,21 @@ private struct CardSky: View {
     ZStack {
       Color(hex: 0x224560)
       if let image {
-        Image(decorative: image, scale: 1).interpolation(.none).resizable().scaledToFill()
-          .saturation(frame == nil ? 0.25 : 1)
+        GeometryReader { area in
+          let height = area.size.width * CGFloat(image.height) / CGFloat(image.width)
+          let overflow = max(0, height - area.size.height)
+          // A panoramic card can only show a strip of the scene. Keep the lake
+          // in view at the horizon, or follow the sun up to its midday peak.
+          let focus = framing == .solarNoon ? 0.12 : skyOnly ? 0.5 : 0.59
+          Image(decorative: image, scale: 1).interpolation(.none).resizable().scaledToFill()
+            .frame(width: area.size.width, height: area.size.height)
+            .offset(y: overflow * (0.5 - focus))
+            .saturation(frame == nil ? 0.25 : 1)
+        }
       }
-      if let frame, frame.weather.drops + frame.weather.flakes > 0 || frame.moment.night {
+      if let frame,
+        frame.weather.drops + frame.weather.flakes > 0 || (skyOnly && frame.moment.night)
+      {
         TimelineView(.animation(minimumInterval: 1 / 12, paused: !moving)) { tick in
           particles(frame, time: moving ? tick.date.timeIntervalSince(origin) : 0)
         }
@@ -185,26 +199,26 @@ private struct CardSky: View {
     }
     .accessibilityHidden(true)
     .task(
-      id: RenderKey(
-        scene: frame?.moment.scene, weather: frame?.weather, running: running, moving: moving)
+      id: RenderKey(frame: frame, skyOnly: skyOnly, running: running, moving: moving)
     ) {
       guard running else { return }
       var sky = frame ?? Self.neutral
       repeat {
         let wind = max(-6, min(6, sky.wind))
         sky.drift = moving ? Date.now.timeIntervalSince(origin) * wind : 0
-        let result = await Self.render(sky)
+        let result = await Self.render(sky, skyOnly: skyOnly)
         guard !Task.isCancelled else { return }
         image = result
         // Cloud movement is much slower than precipitation. Keep the two clocks separate.
         guard moving, abs(wind) > 0.1, !sky.moment.night || sky.weather.clear < 1 else { return }
-        do { try await Task.sleep(for: .seconds(max(0.25, 1 / abs(wind)))) } catch { return }
+        let interval = max(skyOnly ? 0.25 : 0.75, 1 / abs(wind))
+        do { try await Task.sleep(for: .seconds(interval)) } catch { return }
       } while !Task.isCancelled
     }
   }
 
-  @concurrent private static func render(_ sky: Frame) async -> CGImage {
-    Landscape.card.render(sky, skyOnly: true).image
+  @concurrent private static func render(_ sky: Frame, skyOnly: Bool) async -> CGImage {
+    Landscape.card.render(sky, skyOnly: skyOnly).image
   }
 
   private func particles(_ sky: Frame, time: Double) -> some View {

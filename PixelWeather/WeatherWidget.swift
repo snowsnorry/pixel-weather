@@ -317,7 +317,7 @@ private struct Daylight: View {
 
   var body: some View {
     HStack(spacing: 4) {
-      ForEach(day.sky.events.filter { $0.kind == .rise || $0.kind == .set }) { event in
+      ForEach(day.daylight) { event in
         Image(systemName: event.kind == .rise ? "sunrise.fill" : "sunset.fill")
           .foregroundStyle(palette.accent).accessibilityLabel(event.kind.title)
         Text(day.data.clock(event.time, locale: locale))

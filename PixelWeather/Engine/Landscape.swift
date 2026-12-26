@@ -66,7 +66,7 @@ struct Landscape {
       return exp(-sq((x * 0.62 + y * 1.1 - 78) / 13)) * (fbm(x / 7, y / 5) - 0.28) * 1.15
     }
   }
-  // Cards share the sky tables and skip all terrain shading and reflections.
+  // Cards share the scene tables. City rows skip terrain shading and reflections.
   static let card = Landscape()
   static let cardRows = 84
   func render(_ f: Frame, skyOnly: Bool = false) -> Pixels {

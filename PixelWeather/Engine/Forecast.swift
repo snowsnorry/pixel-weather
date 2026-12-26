@@ -125,6 +125,7 @@ struct Forecast: Codable {
 }
 struct Day {
   let data: Forecast, samples: [Sample], sky: Astronomy, frozen: Bool
+  let daylight: [SkyEvent]
   var last: Double { Double(samples.count - 1) }
   init?(_ data: Forecast, at time: Double) {
     let slots = data.window(at: time)
@@ -132,8 +133,17 @@ struct Day {
     self.data = data
     samples = slots
     frozen = data.frozen(time)
-    sky = Astronomy(
+    let sky = Astronomy(
       start: time, end: end.time, latitude: data.place.latitude, longitude: data.place.longitude)
+    self.sky = sky
+    // The summary can show tomorrow's sun times beyond the last selectable forecast hour.
+    let calendar = data.calendar
+    let today = calendar.startOfDay(for: Date(timeIntervalSince1970: time))
+    let limit = calendar.date(byAdding: .day, value: 2, to: today)?.timeIntervalSince1970 ?? end.time
+    daylight = [SkyEvent.EventKind.rise, .set]
+      .compactMap { sky.next($0, from: time) }
+      .filter { $0.time < limit }
+      .sorted { $0.time < $1.time }
   }
   func position(_ t: Double) -> Double {
     guard samples.count > 1 else { return 0 }
@@ -142,6 +152,13 @@ struct Day {
       ? (t - samples[0].time) / (samples[1].time - samples[0].time)
       : 1 + (t - samples[1].time) / 3600
     return max(0, min(last, x))
+  }
+  var eventDays: [(date: Date, events: [SkyEvent])] {
+    let calendar = data.calendar
+    let groups = Dictionary(grouping: sky.events) {
+      calendar.startOfDay(for: Date(timeIntervalSince1970: $0.time))
+    }
+    return groups.map { (date: $0.key, events: $0.value) }.sorted { $0.date < $1.date }
   }
   func frame(at x: Double) -> Frame {
     let value = min(last, max(0, x))

@@ -112,7 +112,7 @@ private struct Dashboard: View {
         if landscape {
           HStack(spacing: 0) {
             WeatherScene(
-              frame: frame, base: palette.base, headerHeight: 0, paused: store.panel == .places
+              frame: frame, base: palette.base, headerHeight: 0, paused: store.panel != nil
             )
             .ignoresSafeArea(.container, edges: [.leading, .vertical])
             VStack(spacing: 0) {
@@ -126,7 +126,7 @@ private struct Dashboard: View {
             WeatherScene(
               frame: frame, base: palette.base,
               headerHeight: geo.safeAreaInsets.top + 12 + w * 0.44 * 166 / 322,
-              paused: store.panel == .places
+              paused: store.panel != nil
             )
             .ignoresSafeArea(.container, edges: .top)
             .overlay(alignment: .top) { header }
@@ -211,8 +211,8 @@ private struct Dashboard: View {
     }
   }
   private func eventTime(_ kind: SkyEvent.EventKind) -> String {
-    guard let item = day.sky.events.first(where: { $0.kind == kind }) else { return "—" }
-    return day.data.clock(item.time)
+    guard let item = day.daylight.first(where: { $0.kind == kind }) else { return "—" }
+    return day.data.clock(item.time, locale: locale)
   }
   private func forecastSummary(_ sample: Sample, spacing: CGFloat) -> some View {
     HStack(spacing: spacing) {
