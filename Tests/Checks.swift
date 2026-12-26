@@ -47,6 +47,7 @@ struct Example: Decodable {
     checkAlpenglow()
     checkMoonlight()
     checkLightning()
+    checkSceneEvents()
     checkVegetation()
     checkEventDays()
     checkDaylightSummary()
@@ -334,6 +335,72 @@ private func checkMoonlight() {
     }
   }
   print("Verified lunar terrain shading, phases and continuity at both horizons")
+}
+
+private func checkSceneEvents() {
+  let day = DebugScene.Preset.summer.scene.makeDay().frame(at: 12)
+  let night = DebugScene.Preset.moon.scene.makeDay().frame(at: 0)
+  for frame in [day, night] {
+    var starts = [Int]()
+    var active = false
+    for tick in 0...12000 {
+      let event = SceneEvent(time: Double(tick) / 30, frame: frame, seed: 12)
+      if event != nil && !active { starts.append(tick) }
+      active = event != nil
+    }
+    let gaps = zip(starts.dropFirst(), starts).map(-)
+    precondition(starts.first! > 60 && Set(gaps).count > 1)
+    precondition(gaps.allSatisfy { (1200...2700).contains($0) })
+  }
+
+  let delay = 5 * hashCell(12, 17)
+  let starTime = 7.4 + delay, jumpTime = 14.34 + delay
+  let star = SceneEvent(time: starTime, frame: night, seed: 12)!
+  let fish = SceneEvent(time: jumpTime, frame: day, seed: 12)!
+  let rings = SceneEvent(time: jumpTime + 0.9, frame: day, seed: 12)!
+  var cloudy = night
+  cloudy.weather = Blend(cloud: 1)
+  precondition(SceneEvent(time: starTime, frame: cloudy, seed: 12) == nil)
+  var windy = day, frozen = day, rainy = day
+  windy.towardViewer = 6
+  frozen.frozen = true
+  rainy.weather = Blend(rain: 1, drops: 1)
+  for frame in [windy, frozen, rainy, night] {
+    precondition(SceneEvent(time: jumpTime, frame: frame, seed: 12) == nil)
+  }
+
+  for grid in [SceneGrid(), SceneGrid(height: 216, header: 24), SceneGrid(height: 422, header: 110)] {
+    let sky = Landscape(grid: grid).render(night).sky
+    var trail = [Double]()
+    star.draw(grid: grid, sky: sky) { x, y, _, alpha in
+      precondition(y >= grid.header && sky[y * 276 + x])
+      trail.append(alpha)
+    }
+    precondition(trail.count > 10 && trail.first! < trail.max()!)
+    star.draw(grid: grid, sky: Array(repeating: false, count: sky.count)) { _, _, _, _ in
+      preconditionFailure("A meteor cannot shine through an occluded sky")
+    }
+    func span(_ event: SceneEvent) -> (width: Int, height: Int) {
+      var xs = [Int](), ys = [Int]()
+      event.draw(grid: grid, sky: sky) { x, y, _, alpha in
+        precondition((0..<276).contains(x) && (grid.shore..<grid.height).contains(y))
+        precondition(!(102...128).contains(x) || y > grid.shore + 25)
+        precondition((0...1).contains(alpha))
+        xs.append(x)
+        ys.append(y)
+      }
+      return (xs.max()! - xs.min()!, ys.max()! - ys.min()!)
+    }
+    precondition(span(fish).height > 12 && span(rings).height < 12)
+    precondition(span(rings).width > 24)
+    for seed in 0..<32 {
+      for tick in 0..<60 {
+        let time = 14 + 5 * hashCell(seed, 17) + Double(tick) / 30
+        if let event = SceneEvent(time: time, frame: day, seed: seed) { _ = span(event) }
+      }
+    }
+  }
+  print("Verified meteor visibility, fish jumps, ripples and weather restrictions")
 }
 
 private func checkLightning() {

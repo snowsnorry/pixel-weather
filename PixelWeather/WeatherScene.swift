@@ -121,6 +121,7 @@ private final class Painter {
   private var landscape: Landscape?
   private var previous: Frame?, image: Image?, visible = [Bool]()
   private var previousFlash: Lightning?
+  private let eventSeed = Int.random(in: 0...1_000_000)
   private var seed = 59
   private func random() -> Double {
     seed = seed * 16807 % 2_147_483_647
@@ -180,6 +181,14 @@ private final class Painter {
         var path = Path(CGRect(x: x - 2, y: y, width: 6, height: 2))
         path.addRect(CGRect(x: x, y: y - 2, width: 2, height: 6))
         ctx.fill(path, with: .color(Color(hex: 0xfff6d5).opacity(w.clear * (p - 0.6) * 2.5)))
+      }
+    }
+    if let event = SceneEvent(time: t, frame: frame, seed: eventSeed) {
+      let light = Color(hex: 0xfff6d5)
+      event.draw(grid: grid, sky: visible) { x, y, ink, opacity in
+        let rect = CGRect(x: Double(x) * cell, y: Double(y) * cell, width: cell, height: cell)
+        let color = ink == .light ? light : Color.ink
+        ctx.fill(Path(rect), with: .color(color.opacity(opacity)), style: FillStyle(antialiased: false))
       }
     }
     var chimney = ctx
