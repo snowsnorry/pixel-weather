@@ -75,7 +75,8 @@ The app stores the latest forecast, timestamp, and location in a protected file 
 
 - [Engine](PixelWeather/Engine) contains the forecast model, astronomical calculations, and landscape renderer.
 - [PixelWeatherWidget.swift](Widget/PixelWeatherWidget.swift) provides the WidgetKit timeline for the four [SwiftUI layouts](PixelWeather/WeatherWidget.swift). Open [WidgetPreviews.swift](PixelWeather/WidgetPreviews.swift) in Xcode to preview them.
-- [WeatherScene.swift](PixelWeather/WeatherScene.swift) draws smoke, stars, fog, lightning, and precipitation. [PixelArt.swift](PixelWeather/PixelArt.swift) defines palettes, symbols, and digits.
+- [Lightning.swift](PixelWeather/Engine/Lightning.swift) generates branching bolts, flashes inside clouds, and distant lightning behind the mountain. The landscape renderer lights the terrain before drawing reflections on the lake.
+- [WeatherScene.swift](PixelWeather/WeatherScene.swift) draws smoke, stars, fog, and precipitation. [PixelArt.swift](PixelWeather/PixelArt.swift) defines palettes, symbols, and digits.
 - [WeatherStore.swift](PixelWeather/WeatherStore.swift) manages location, network requests, and cached data. [PixelWeatherApp.swift](PixelWeather/PixelWeatherApp.swift) and [Panels.swift](PixelWeather/Panels.swift) handle the interface, gestures, and event selection.
 - [Terrain.bin](PixelWeather/Terrain.bin) stores terrain, shoreline, snow, shading, and slope maps. [Artwork.json](PixelWeather/Artwork.json) holds palettes, cloud shapes, the boat, and lookup tables. The app renders each frame in Swift.
 - [Credits and license notices](PixelWeather/Notices.txt) ship with the app.

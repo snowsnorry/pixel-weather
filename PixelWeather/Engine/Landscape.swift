@@ -72,7 +72,7 @@ struct Landscape {
   // Cards share the scene tables. City rows skip terrain shading and reflections.
   static let card = Landscape()
   static let cardRows = 84
-  func render(_ f: Frame, skyOnly: Bool = false) -> Pixels {
+  func render(_ f: Frame, skyOnly: Bool = false, lightning: Lightning? = nil) -> Pixels {
     let rows = skyOnly ? Self.cardRows : grid.shore
     let h = f.moment.scene
     let w = f.weather
@@ -230,6 +230,9 @@ struct Landscape {
         lightX = body.x
       }
     }
+    if !skyOnly {
+      lightning?.illuminate(&tone, materials: mat, grid: grid)
+    }
     if !skyOnly && !ice {
       water(f, &tone, l[1], l[0], night, sto, lightX, shine * l[10], shadows)
     }
@@ -244,6 +247,12 @@ struct Landscape {
       }
       if !skyOnly && !ice && bank[i] > 0 {
         pixels[i] = rgb[0]
+        continue
+      }
+      // Reserve a cold highlight above the four palette tones for the
+      // channel and the brightest fragments of its reflection.
+      if lightning?.kind == .fork && (m == 0 || m == 12) && tone[i] > 3.45 {
+        pixels[i] = Lightning.highlight
         continue
       }
       let texture = m == 4 ? source : i

@@ -120,6 +120,7 @@ private final class Painter {
   private var printTime = -1.0
   private var landscape: Landscape?
   private var previous: Frame?, image: Image?, visible = [Bool]()
+  private var previousFlash: Lightning?
   private var seed = 59
   private func random() -> Double {
     seed = seed * 16807 % 2_147_483_647
@@ -151,11 +152,13 @@ private final class Painter {
     let elapsed = motion.elapsed, wind = motion.wind, drift = motion.drift
     let m = frame.moment
     let w = frame.weather
-    if elapsed - printTime >= 0.08 || previous?.moment.scene != m.scene || previous?.weather != w
-      || previous?.phase != frame.phase || previous?.frozen != frame.frozen
+    let flash = Lightning(time: elapsed, storm: w.storm)
+    if flash != previousFlash || elapsed - printTime >= 0.08 || previous?.moment.scene != m.scene
+      || previous?.weather != w || previous?.phase != frame.phase || previous?.frozen != frame.frozen
       || previous?.wind != frame.wind || previous?.towardViewer != frame.towardViewer
     {
-      let p = landscape.render(motion.applying(to: frame))
+      let p = landscape.render(motion.applying(to: frame), lightning: flash)
+      previousFlash = flash
       image = Image(decorative: p.image, scale: 1).interpolation(.none)
       visible = p.sky
       previous = frame
@@ -182,22 +185,6 @@ private final class Painter {
     var chimney = ctx
     chimney.translateBy(x: 0, y: shore - 358)
     smoke(&chimney, t, hour < 6 || hour >= 20 || w.rain + w.storm > 0.5)
-    if w.storm > 0.55 && t != 0 {
-      let p = wrap(t + 4.5, 5)
-      if p < 0.085 || (p > 0.29 && p < 0.42) {
-        ctx.fill(Path(bounds), with: .color(Color(hex: 0xfff2b9).opacity(0.55)))
-        var bolt = Path()
-        bolt.addLines([
-          CGPoint(x: 420, y: 0), CGPoint(x: 316, y: 123), CGPoint(x: 345, y: 117),
-          CGPoint(x: 240, y: 260),
-        ])
-        bolt.move(to: CGPoint(x: 319, y: 125))
-        bolt.addLine(to: CGPoint(x: 277, y: 138))
-        bolt.addLine(to: CGPoint(x: 252, y: 180))
-        let stretch = CGAffineTransform(scaleX: 1, y: shore / 358)
-        ctx.stroke(bolt.applying(stretch), with: .color(.paper), lineWidth: 4)
-      }
-    }
     let slope = 0.65 * tanh(wind / 8)
     let density = min(Double(points.count), 205 * height / 544)
     for (i, particle) in points.prefix(Int(ceil(density * max(w.drops, w.flakes)))).enumerated() {

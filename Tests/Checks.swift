@@ -44,6 +44,7 @@ struct Example: Decodable {
     try checkHours()
     try checkDebugScene()
     checkAtmosphere()
+    checkLightning()
     checkVegetation()
     checkEventDays()
     checkDaylightSummary()
@@ -200,6 +201,58 @@ private func checkAtmosphere() {
 
   checkWind(frame)
   print("Verified moving cloud shadows, open sky, gust intervals, synchronization and calm")
+}
+
+private func checkLightning() {
+  let scene = DebugScene.Preset.storm.scene
+  let day = scene.makeDay()
+  let terrain = Artwork.data("Terrain", "bin")
+  precondition(Lightning(time: 0, storm: 1) == nil)
+  precondition(Lightning(time: 0.85, storm: 0.55) == nil)
+  precondition(Lightning(time: 23.0 / 12, storm: 1) == nil)
+  var starts = [Int]()
+  var active = false
+  for tick in 0...1800 {
+    let flash = Lightning(time: Double(tick) / 30, storm: 1)
+    if !active && flash != nil { starts.append(tick) }
+    active = flash != nil
+  }
+  let gaps = zip(starts.dropFirst(), starts).map(-)
+  precondition(Set(gaps).count > 1 && gaps.allSatisfy { $0 > 45 })
+  let flashes = starts.map { Lightning(time: Double($0 + 2) / 30, storm: 1)! }
+  let first = flashes[0]
+  precondition(first.kind == .fork)
+  let other = flashes.dropFirst().first { $0.kind == .fork }!
+  let cloud = flashes.first { $0.kind == .cloud }!
+  let distant = flashes.first { $0.kind == .distant }!
+
+  for grid in [SceneGrid(), SceneGrid(height: 422, header: 110)] {
+    let landscape = Landscape(grid: grid)
+    let shore = grid.shore * 276
+    for hour in [12.0, scene.hour] {
+      var frame = day.frame(at: hour)
+      let base = landscape.render(frame).rgba
+      let lit = landscape.render(frame, lightning: first).rgba
+      precondition(lit == landscape.render(frame, lightning: first).rgba)
+      precondition(lit.prefix(grid.header * 276) == base.prefix(grid.header * 276))
+      let channel = (0..<shore).filter { lit[$0] == Lightning.highlight }
+      precondition(!channel.isEmpty && channel.allSatisfy {
+        $0 < grid.extraSky * 276 || terrain[$0 - grid.extraSky * 276] == 0
+      })
+      let next = landscape.render(frame, lightning: other).rgba
+      precondition(channel.contains { next[$0] != Lightning.highlight })
+      precondition(lit[shore...].contains(Lightning.highlight))
+      let sheet = landscape.render(frame, lightning: cloud).rgba
+      let ridge = landscape.render(frame, lightning: distant).rgba
+      precondition(sheet != base && ridge != base && sheet != ridge)
+      precondition(!sheet.contains(Lightning.highlight) && !ridge.contains(Lightning.highlight))
+      frame.frozen = true
+      let ice = landscape.render(frame).rgba
+      let frozen = landscape.render(frame, lightning: first).rgba
+      precondition(ice[shore...] == frozen[shore...])
+    }
+  }
+  print("Verified lightning timing, terrain occlusion, cloud flashes and lake reflections")
 }
 
 private func checkWind(_ input: Frame) {
