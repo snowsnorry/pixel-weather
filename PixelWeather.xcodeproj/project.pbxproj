@@ -56,6 +56,8 @@
 				InfoPlist.xcstrings,
 				CityCard.swift,
 				CityRow.swift,
+				DebugPanel.swift,
+				DebugScene.swift,
 				Panels.swift,
 				PixelWeatherApp.swift,
 				WeatherStore.swift,

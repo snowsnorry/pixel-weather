@@ -9,6 +9,7 @@ enum Panel: String, Identifiable {
 
 @MainActor @Observable final class WeatherStore {
   private(set) var day: Day?
+  private(set) var scene = DebugScene()
   var panel: Panel?
   private(set) var loading = false
   private(set) var notice: String?
@@ -37,6 +38,11 @@ enum Panel: String, Identifiable {
     if !isolated, let bytes = UserDefaults.standard.data(forKey: "Town") {
       chosen = try? JSONDecoder().decode(Place.self, from: bytes)
     }
+    if !isolated, let bytes = UserDefaults.standard.data(forKey: "DebugScene"),
+      let restored = try? JSONDecoder().decode(DebugScene.self, from: bytes)
+    {
+      scene = restored
+    }
     if !isolated, let data = UserDefaults.standard.data(forKey: "SavedCities"),
       let places = try? JSONDecoder().decode([Place].self, from: data)
     {
@@ -44,7 +50,9 @@ enum Panel: String, Identifiable {
     }
     if !isolated { publishCities() }
     var previous: Forecast?
-    if !isolated, let bytes = try? Data(contentsOf: file),
+    if chosen == .debug {
+      day = scene.makeDay()
+    } else if !isolated, let bytes = try? Data(contentsOf: file),
       let saved = try? JSONDecoder().decode(Forecast.self, from: bytes),
       matches(saved.place)
     {
@@ -60,7 +68,7 @@ enum Panel: String, Identifiable {
         guard let self else { return }
         let restored = online && !self.connected
         self.connected = online
-        if !online { self.cached = true }
+        if !online && self.chosen != .debug { self.cached = true }
         if restored && self.active { self.refresh() }
       }
     }
@@ -84,7 +92,7 @@ enum Panel: String, Identifiable {
     } catch { notice = String(localized: "Couldn’t save forecast") }
   }
   private func publishCities() {
-    let cities = saved.compactMap(\.place)
+    let cities = saved.compactMap(\.place).filter { $0 != .debug }
     guard WidgetForecast.savedCities != cities else { return }
     do {
       try WidgetForecast.publishCities(cities)
@@ -109,10 +117,29 @@ enum Panel: String, Identifiable {
     saved.move(fromOffsets: indices, toOffset: offset)
     saveCities()
   }
+  func updateScene(_ value: DebugScene) {
+    guard chosen == .debug, scene != value else { return }
+    // Scrubbing changes only the cursor. Keep the existing samples and sky.
+    if value.date != scene.date || value.conditions != scene.conditions
+      || value.terrain != scene.terrain
+    {
+      day = value.makeDay()
+    }
+    scene = value
+    UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: "DebugScene")
+  }
   func select(_ place: Place?, preview: Forecast? = nil) {
     panel = nil
     chosen = place
     UserDefaults.standard.set(try? place.map { try JSONEncoder().encode($0) }, forKey: "Town")
+    if place == .debug {
+      task?.cancel()
+      loading = false
+      cached = false
+      notice = nil
+      day = scene.makeDay()
+      return
+    }
     if let old = day?.data.place, !matches(old) { day = nil }
     let candidate = preview ?? saved.first(where: { $0.id == place?.id })?.forecast
     if let candidate, matches(candidate.place), candidate.fetched > (day?.data.fetched ?? 0),
@@ -134,7 +161,7 @@ enum Panel: String, Identifiable {
     }
   }
   func tick() {
-    guard active else { return }
+    guard active, chosen != .debug else { return }
     let now = Date.now.timeIntervalSince1970
     if now >= nextHour, let data = day?.data {
       day = Day(data, at: now)
@@ -144,6 +171,7 @@ enum Panel: String, Identifiable {
     if !loading && now >= nextUpdate && (connected || day == nil) { refresh() }
   }
   func refresh() {
+    guard chosen != .debug else { return }
     task?.cancel()
     loading = true
     notice = nil

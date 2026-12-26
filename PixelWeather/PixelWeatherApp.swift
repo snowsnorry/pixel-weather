@@ -63,6 +63,8 @@ private struct Dashboard: View {
   @Environment(\.locale) private var locale
   @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.scenePhase) private var phase
+  @State private var editingScene = false
+  private var debug: Bool { day.data.place == .debug }
   @State private var cursor = 0.0
   @State private var playing = false
   @State private var event: SkyEvent?
@@ -108,6 +110,15 @@ private struct Dashboard: View {
           .padding(.horizontal, 16)
           .padding(.bottom, 10)
       }.frame(width: w)
+        .accessibilityHidden(editingScene)
+        .allowsHitTesting(!editingScene)
+        .overlay(alignment: .bottom) {
+          if editingScene {
+            DebugPanel(scene: sceneBinding, close: { showEditor(false) })
+              .transition(reduced ? .opacity : .move(edge: .bottom))
+          }
+        }
+        .clipped()
       Group {
         if landscape {
           HStack(spacing: 0) {
@@ -138,6 +149,10 @@ private struct Dashboard: View {
       .preferredColorScheme(.dark)
     }
     .onChange(of: day.samples.first?.time, initial: true) {
+      if debug {
+        cursor = store.scene.hour
+        return
+      }
       if cursor > 0, let previous {
         let i = min(Int(cursor.rounded()), previous.samples.count - 1)
         seek(day.position(event?.time ?? previous.samples[max(0, i)].time))
@@ -145,6 +160,10 @@ private struct Dashboard: View {
       previous = day
     }
     .onChange(of: phase) { if phase != .active { stop() } }
+    .onChange(of: cursor) {
+      if debug && !playing && glide == nil { saveHour() }
+    }
+    .onChange(of: playing) { if !playing { saveHour() } }
     .onDisappear { stop() }
     .sheet(
       isPresented: Binding(get: { store.panel == .events }, set: { if !$0 { store.panel = nil } })
@@ -175,9 +194,31 @@ private struct Dashboard: View {
       }
     }
   }
+  private var sceneBinding: Binding<DebugScene> {
+    Binding {
+      var scene = store.scene
+      scene.hour = pos
+      return scene
+    } set: { updated in
+      seek(updated.hour)
+      store.updateScene(updated)
+    }
+  }
+  private func saveHour() {
+    guard debug else { return }
+    var scene = store.scene
+    scene.hour = pos
+    store.updateScene(scene)
+  }
+  private func showEditor(_ show: Bool) {
+    stop()
+    saveHour()
+    withAnimation(reduced ? nil : .easeInOut(duration: 0.22)) { editingScene = show }
+  }
   private func stop() {
     playing = false
     glide?.cancel()
+    glide = nil
   }
   private func open(_ panel: Panel?) {
     stop()
@@ -204,6 +245,8 @@ private struct Dashboard: View {
         cursor = mix(start, target, ease(0, 1, p))
         if p >= 1 {
           event = picked
+          glide = nil
+          saveHour()
           return
         }
         do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
@@ -227,34 +270,11 @@ private struct Dashboard: View {
   }
   private func controls(_ sample: Sample, _ p: Palette) -> some View {
     VStack(spacing: 12) {
-      HStack(spacing: 8) {
-        Button {
-          open(.places)
-        } label: {
-          HStack(spacing: 5) {
-            Image(systemName: day.data.place.automatic ? "location.fill" : "mappin.and.ellipse")
-            Text(status).lineLimit(2).minimumScaleFactor(0.7)
-          }.frame(minHeight: 44)
-        }.accessibilityIdentifier("source")
-        Spacer(minLength: 0)
-        Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!).frame(
-          minHeight: 44)
-        Button {
-          store.refresh()
-        } label: {
-          Group {
-            if store.loading {
-              ProgressView().tint(p.light.opacity(0.88))
-            } else {
-              Image(systemName: "arrow.clockwise")
-            }
-          }.frame(width: 44, height: 44).contentShape(Rectangle())
-        }.disabled(store.loading).accessibilityLabel(String(localized: "Refresh"))
-      }.padding(.leading, 8).foregroundStyle(p.light.opacity(0.88)).font(
-        .system(size: 14, weight: .medium))
+      if !debug { source(p) }
       HStack(spacing: 9) {
         Button {
           glide?.cancel()
+          glide = nil
           event = nil
           playing.toggle()
         } label: {
@@ -288,7 +308,55 @@ private struct Dashboard: View {
         }.accessibilityIdentifier("events").accessibilityHint(
           String(localized: "Sun, Moon and wind"))
       }
+      if debug {
+        Button {
+          showEditor(true)
+        } label: {
+          HStack(spacing: 8) {
+            Image(systemName: "slider.horizontal.3")
+            Text(verbatim: "Debug · Scene").fontWeight(.semibold)
+            Spacer()
+            Text(day.data.clock(day.samples[0].time + pos * 3600, day: true)).monospacedDigit()
+            Image(systemName: "chevron.up")
+          }
+          .font(.subheadline).foregroundStyle(p.light)
+          .padding(.horizontal, 14).frame(minHeight: 44)
+          .background(p.light.opacity(0.09), in: Capsule())
+        }
+        .accessibilityIdentifier("scene.open")
+        .simultaneousGesture(
+          DragGesture().onEnded {
+            if $0.translation.height < -20 { showEditor(true) }
+          })
+      }
     }.buttonStyle(.plain)
+  }
+  private func source(_ p: Palette) -> some View {
+    HStack(spacing: 8) {
+      Button {
+        open(.places)
+      } label: {
+        HStack(spacing: 5) {
+          Image(systemName: day.data.place.automatic ? "location.fill" : "mappin.and.ellipse")
+          Text(status).lineLimit(2).minimumScaleFactor(0.7)
+        }.frame(minHeight: 44)
+      }.accessibilityIdentifier("source")
+      Spacer(minLength: 0)
+      Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!).frame(
+        minHeight: 44)
+      Button {
+        store.refresh()
+      } label: {
+        Group {
+          if store.loading {
+            ProgressView().tint(p.light.opacity(0.88))
+          } else {
+            Image(systemName: "arrow.clockwise")
+          }
+        }.frame(width: 44, height: 44).contentShape(Rectangle())
+      }.disabled(store.loading).accessibilityLabel(String(localized: "Refresh"))
+    }.padding(.leading, 8).foregroundStyle(p.light.opacity(0.88)).font(
+      .system(size: 14, weight: .medium))
   }
   private var status: String {
     let label =
@@ -306,6 +374,7 @@ private struct HourScale: View {
     seek: (Double) -> Void
   private var selected: Int { Int(pos.rounded()) }
   private var label: String {
+    if day.data.place == .debug { return day.data.clock(day.samples[0].time + pos * 3600) }
     if let event { return day.data.clock(event.time) }
     return selected == 0 && !stale
       ? String(localized: "Now") : day.data.clock(day.samples[selected].time)
@@ -313,17 +382,20 @@ private struct HourScale: View {
   var body: some View {
     GeometryReader { geo in
       let w = geo.size.width
-      let x = w * (0.0809 + 0.8382 * pos / 23)
+      let span = max(23, day.last)
+      let x = w * (0.0809 + 0.8382 * pos / span)
       let sample = day.samples[selected]
       ZStack(alignment: .topLeading) {
         Canvas { ctx, size in
           // Normalize before rounding so the chart is independent of the display unit.
           let values = day.samples.map(\.temperature)
           let low = values.min() ?? 0
-          let range = max(1, (values.max() ?? 0) - low)
+          let high = values.max() ?? low
+          let range = max(1, high - low)
+          let flatScene = day.data.place == .debug && high == low
           for (i, s) in day.samples.enumerated() {
-            let x = w * (0.0809 + 0.8382 * Double(i) / 23)
-            let v = (s.temperature - low) / range
+            let x = w * (0.0809 + 0.8382 * Double(i) / span)
+            let v = flatScene ? 0.5 : (s.temperature - low) / range
             let height = w * 0.104 * (i == selected ? (s.wet ? 0.16 : 0.07) : 0.17 + 0.83 * v)
             let width = w * 0.0218
             let y = w * 0.1602 - height
@@ -347,7 +419,8 @@ private struct HourScale: View {
               ctx.draw(
                 Text(verbatim: text).font(.system(size: w * (text.count > 6 ? 0.028 : 0.032)))
                   .monospacedDigit()
-                  .foregroundStyle(palette.accent), at: CGPoint(x: x + w * 0.024, y: w * 0.196))
+                  .foregroundStyle(palette.accent),
+                at: CGPoint(x: min(x + w * 0.024, w * 0.90), y: w * 0.196))
             }
           }
         }
@@ -364,7 +437,7 @@ private struct HourScale: View {
             x: min(w * 0.875, max(w * 0.125, x)), y: w * 0.028)
       }.environment(\.layoutDirection, .leftToRight).contentShape(Rectangle()).gesture(
         DragGesture(minimumDistance: 0).onChanged {
-          seek(($0.location.x / w - 0.0809) * 23 / 0.8382)
+          seek(($0.location.x / w - 0.0809) * span / 0.8382)
         }
       )
       .accessibilityElement(children: .ignore).accessibilityIdentifier("scale").accessibilityLabel(

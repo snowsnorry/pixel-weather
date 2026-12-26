@@ -201,6 +201,11 @@ private struct CityResults: View {
     .task(id: term) {
       results = []
       message = nil
+      if term.lowercased() == "debug" {
+        loading = false
+        results = [.debug]
+        return
+      }
       loading = term.count >= 2
       guard loading else { return }
       do {
@@ -344,8 +349,10 @@ struct Events: View {
           .foregroundStyle(muted)
       }
       layout {
-        Text(String(localized: "Data as of") + " " + stamp)
-          .frame(maxWidth: .infinity, alignment: .leading)
+        if day.data.place != .debug {
+          Text(String(localized: "Data as of") + " " + stamp)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
         NavigationLink {
           EventSources()
         } label: {

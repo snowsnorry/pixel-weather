@@ -42,6 +42,7 @@ struct Example: Decodable {
     try await checkWidgetLocations()
     try await checkWidgetForecast()
     try checkHours()
+    try checkDebugScene()
     checkEventDays()
     checkDaylightSummary()
     checkAdaptiveScene()
@@ -115,6 +116,53 @@ struct Example: Decodable {
       }
     }
   }
+}
+
+private func checkDebugScene() throws {
+  let real = Place(name: "Debug", latitude: 50, longitude: 0, geonameID: 1)
+  precondition(real.id != Place.debug.id)
+  precondition(WidgetLocation(url: WidgetLocation(city: .debug).url) == nil)
+  for preset in DebugScene.Preset.allCases {
+    let scene = preset.scene
+    let decoded = try JSONDecoder().decode(DebugScene.self, from: JSONEncoder().encode(scene))
+    precondition(decoded == scene)
+    let day = decoded.makeDay()
+    precondition(day.data.place == .debug && day.last == 24)
+    precondition(
+      day.samples.allSatisfy {
+        $0.kind == scene.conditions.kind && $0.temperature == scene.conditions.temperature
+      })
+    let moment = day.frame(at: scene.hour).moment
+    switch preset {
+    case .moon: precondition(moment.night && moment.moon != nil && day.sky.phase == 4)
+    case .golden: precondition(moment.solar != nil && moment.scene > 19)
+    case .morning: precondition(day.frozen && moment.solar != nil)
+    case .storm: precondition(moment.night)
+    default: break
+    }
+  }
+  var scene = DebugScene()
+  let summer = scene.makeDay()
+  scene.season = .winter
+  let winter = scene.makeDay()
+  func sunrise(_ day: Day) -> Double {
+    day.daylight.first { $0.kind == .rise }!.time - day.samples[0].time
+  }
+  precondition(!winter.frozen && sunrise(winter) > sunrise(summer))
+  scene.terrain = .ice
+  precondition(scene.makeDay().frozen)
+  scene.terrain = .water
+  scene.conditions = .init(kind: .snow, temperature: -5, intensity: 3, direction: 90)
+  let snow = scene.makeDay().frame(at: 23.75)
+  precondition(!snow.frozen && snow.wind < 0 && snow.weather.flakes == 1)
+  scene.conditions.kind = .rain
+  scene.conditions.intensity = 0.1
+  let rain = scene.makeDay().frame(at: 0)
+  precondition(rain.weather.drops > 0 && rain.weather.drops < 1)
+  scene.conditions.kind = .cloud
+  let cloud = scene.makeDay().frame(at: 0)
+  precondition(cloud.weather.cloud == 0.6 && cloud.weather.drops == 0)
+  print("Verified debug presets, scene persistence, seasonal daylight, ice, wind and precipitation")
 }
 
 func checkForecast(_ path: String) throws {

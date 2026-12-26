@@ -13,14 +13,15 @@ struct CityRow: View {
 
   var body: some View {
     Button(action: choose) {
-      CityLabel(card: card, date: date, running: running)
+      CityLabel(
+        card: card, date: date, running: running, scene: card.place == .debug ? store.scene : nil)
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("card." + card.id)
     .onAppear { onScreen = true }
     .onDisappear { onScreen = false }
     .task(id: [running, store.connected]) {
-      guard running else { return }
+      guard running, card.place != .debug else { return }
       while !Task.isCancelled {
         date = .now
         await card.refresh(using: store)
@@ -30,7 +31,7 @@ struct CityRow: View {
       }
     }
     .task(id: running) {
-      guard running else { return }
+      guard running, card.place != .debug else { return }
       while !Task.isCancelled {
         let delay = 60 - Date.now.timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
         do { try await Task.sleep(for: .seconds(delay)) } catch { return }
@@ -60,6 +61,7 @@ private struct CityLabel: View {
   let card: CityCard
   let date: Date
   let running: Bool
+  let scene: DebugScene?
   @Environment(\.locale) private var locale
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .title2) private var nameSize = 21.6
@@ -73,10 +75,11 @@ private struct CityLabel: View {
   }
 
   var body: some View {
-    let now = date.timeIntervalSince1970
-    let day = card.forecast.flatMap { Day($0, at: now) }
-    let frame = day?.frame(at: 0)
-    let sample = day?.samples.first
+    let day = scene?.makeDay() ?? card.forecast.flatMap { Day($0, at: date.timeIntervalSince1970) }
+    let pos = scene?.hour ?? 0
+    let now = (day?.samples.first?.time ?? date.timeIntervalSince1970) + pos * 3600
+    let frame = day?.frame(at: pos)
+    let sample = day?.samples[Int(pos.rounded())]
     let light = if let frame, let sample { Palette(frame, sample.kind).light } else { Color.paper }
     let current = String(localized: "Current location")
     let name = card.place?.name ?? day?.data.place.name ?? current
@@ -107,7 +110,7 @@ private struct CityLabel: View {
         row {
           Text(sample.label(frame.moment))
             .frame(maxWidth: .infinity, alignment: .leading)
-          if let range = day.data.temperatureRange(at: now) {
+          if scene == nil, let range = day.data.temperatureRange(at: now) {
             HStack(spacing: 8) {
               Text(String(localized: "H:") + degrees(range.upperBound))
               Text(String(localized: "L:") + degrees(range.lowerBound))

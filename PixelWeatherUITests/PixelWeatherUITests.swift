@@ -11,10 +11,10 @@ final class PixelWeatherUITests: XCTestCase {
     return try XCTUnwrap(translations[language]?[key], "Missing \(language) translation for \(key)")
   }
 
-  private func launchWithLocationDenied() throws -> XCUIApplication {
+  private func launchWithLocationDenied(offline: Bool = false) throws -> XCUIApplication {
     let app = XCUIApplication()
     continueAfterFailure = false
-    app.launchArguments = english
+    app.launchArguments = english + (offline ? ["--test-offline"] : [])
     app.launchEnvironment["UITEST_RESET"] = "1"
     app.resetAuthorizationStatus(for: .location)
     app.launch()
@@ -35,6 +35,79 @@ final class PixelWeatherUITests: XCTestCase {
     if !search.waitForExistence(timeout: 4) && city.waitForExistence(timeout: 5) { city.tap() }
     XCTAssertTrue(search.waitForExistence(timeout: 8))
     return app
+  }
+
+  func testDebugScene() throws {
+    #if targetEnvironment(simulator)
+      let app = try launchWithLocationDenied(offline: true)
+      func capture(_ name: String) {
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = name
+        image.lifetime = .keepAlways
+        add(image)
+      }
+      let result = app.buttons["result.debug"]
+      let open = app.buttons["scene.open"]
+      let city = app.buttons["city"]
+      let search = app.textFields["citySearch"]
+      search.tap()
+      search.typeText("dEbUg")
+      XCTAssertTrue(result.waitForExistence(timeout: 4))
+      result.tap()
+      XCTAssertTrue(open.waitForExistence(timeout: 5))
+      XCTAssertFalse(app.buttons["source"].exists)
+      let horizon = app.descendants(matching: .any)["scale"].frame.minY
+      capture("Closed scene")
+      open.tap()
+      let snow = app.buttons["scene.snow"]
+      XCTAssertTrue(snow.waitForExistence(timeout: 4))
+      XCTAssertEqual(app.buttons["scene.close"].frame.minY, horizon, accuracy: 1)
+      snow.tap()
+      XCTAssertTrue(app.sliders["scene.Intensity"].exists)
+      app.sliders["scene.Temperature"].adjust(toNormalizedSliderPosition: 0.25)
+      capture("Snow controls")
+      app.buttons["Wind"].tap()
+      app.sliders["scene.Speed"].adjust(toNormalizedSliderPosition: 0.65)
+      app.buttons["Time & lake"].tap()
+      app.buttons["Water"].tap()
+      app.sliders["scene.Time"].adjust(toNormalizedSliderPosition: 0.75)
+      capture("Time controls")
+      app.buttons["scene.presets"].tap()
+      app.buttons["Snowstorm"].tap()
+      app.buttons["scene.close"].tap()
+      XCTAssertTrue(open.waitForExistence(timeout: 4))
+      XCTAssertTrue(city.label.contains("Heavy snow"))
+      let selectedTime = open.label
+      city.tap()
+      app.buttons["addCity"].tap()
+      let field = app.searchFields.firstMatch
+      XCTAssertTrue(field.waitForExistence(timeout: 5))
+      field.tap()
+      field.typeText("debug")
+      XCTAssertTrue(result.waitForExistence(timeout: 4))
+      result.tap()
+      let card = app.buttons["card.debug"]
+      XCTAssertTrue(card.waitForExistence(timeout: 5))
+      XCTAssertTrue(card.label.contains("Heavy snow"))
+      card.tap()
+      XCTAssertTrue(open.waitForExistence(timeout: 5))
+      app.terminate()
+      app.launchEnvironment = [:]
+      app.launch()
+      XCTAssertTrue(open.waitForExistence(timeout: 5))
+      XCTAssertEqual(open.label, selectedTime)
+      XCTAssertTrue(city.label.contains("Heavy snow"))
+      open.tap()
+      XCTAssertTrue(snow.waitForExistence(timeout: 4))
+      XCTAssertTrue(snow.isSelected)
+      app.buttons["scene.reset"].tap()
+      XCTAssertTrue(app.buttons["scene.clear"].isSelected)
+      app.buttons["scene.close"].tap()
+      XCTAssertTrue(open.waitForExistence(timeout: 4))
+      XCTAssertTrue(city.label.contains("Sunny"))
+    #else
+      throw XCTSkip("Location tests run only in Simulator")
+    #endif
   }
 
   func testCityCards() throws {

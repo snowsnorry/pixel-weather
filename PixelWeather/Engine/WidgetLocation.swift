@@ -30,7 +30,8 @@ struct WidgetLocation: Equatable {
     guard identifier.hasPrefix("v1."), identifier.utf8.count <= 4096,
       let data = Data(base64Encoded: String(identifier.dropFirst(3))),
       let place = try? JSONDecoder().decode(Place.self, from: data),
-      !place.automatic, (-90...90).contains(place.latitude), (-180...180).contains(place.longitude),
+      !place.automatic, place != .debug,
+      (-90...90).contains(place.latitude), (-180...180).contains(place.longitude),
       !place.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       place.name.rangeOfCharacter(from: .controlCharacters) == nil
     else { return nil }

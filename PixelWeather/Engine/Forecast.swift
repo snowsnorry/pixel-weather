@@ -7,7 +7,8 @@ struct Place: Codable, Equatable, Identifiable {
   var geonameID: Int?
   var automatic = false
   var region = ""
-  var id: String { "\(latitude),\(longitude)" }
+  static let debug = Place(name: "Debug", latitude: 50, longitude: 0, region: "Weather Playground")
+  var id: String { self == .debug ? "debug" : "\(latitude),\(longitude)" }
 }
 struct Sample: Codable, Identifiable {
   var time: Double, temperature: Double, code: Int, speed: Double, direction: Double,
@@ -129,10 +130,15 @@ struct Day {
   var last: Double { Double(samples.count - 1) }
   init?(_ data: Forecast, at time: Double) {
     let slots = data.window(at: time)
-    guard let end = slots.last else { return nil }
+    guard !slots.isEmpty else { return nil }
+    self.init(data, samples: slots)
+  }
+  init(_ data: Forecast, samples slots: [Sample], frozen: Bool? = nil) {
+    let time = slots[0].time
+    let end = slots[slots.count - 1]
     self.data = data
     samples = slots
-    frozen = data.frozen(time)
+    self.frozen = frozen ?? data.frozen(time)
     let sky = Astronomy(
       start: time, end: end.time, latitude: data.place.latitude, longitude: data.place.longitude)
     self.sky = sky

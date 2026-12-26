@@ -4,5 +4,5 @@ cd "$(dirname "$0")/.."
 mkdir -p build/reference
 swift -module-cache-path build/cache Tests/Localizations.swift
 swiftc -O -module-cache-path build/cache -D CHECKS PixelWeather/Engine/*.swift \
-  Tests/Checks.swift Tests/PrototypeChecks.swift -o build/checks
+  PixelWeather/DebugScene.swift Tests/Checks.swift Tests/PrototypeChecks.swift -o build/checks
 build/checks "$@"
