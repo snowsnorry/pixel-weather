@@ -1,8 +1,7 @@
 import Foundation
 import Security
 
-// Only the app writes the selection. An in-flight widget request for an old
-// city must never change it, even when the app is no longer running.
+// The app's latest forecast can seed a matching widget, but never selects its location.
 struct WidgetForecast: Codable {
   static let kind = "PixelWeather.Forecast"
   static let refreshInterval: TimeInterval = 1800
@@ -17,35 +16,44 @@ struct WidgetForecast: Codable {
   // Both targets have the same first (default) keychain access group.
   // Keep the handoff compact and local to this device. Background refresh
   // can read it after the first unlock, even when the phone locks again.
-  private static var item: [String: Any] {
+  private static func item(_ account: String) -> [String: Any] {
     [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: kind,
-      kSecAttrAccount as String: "selectedForecast",
+      kSecAttrAccount as String: account,
       kSecAttrSynchronizable as String: false,
     ]
   }
 
-  static var shared: Self? {
-    var query = item
+  static var shared: Self? { read("selectedForecast") }
+  static var savedCities: [Place] { read("savedCities") ?? [] }
+
+  func publish() throws { try Self.write(self, account: "selectedForecast") }
+  static func publishCities(_ cities: [Place]) throws {
+    try write(cities, account: "savedCities")
+  }
+
+  private static func read<T: Decodable>(_ account: String) -> T? {
+    var query = item(account)
     query[kSecReturnData as String] = true
     var value: CFTypeRef?
     guard SecItemCopyMatching(query as CFDictionary, &value) == errSecSuccess,
       let bytes = value as? NSData,
       let decoded = try? bytes.decompressed(using: .lzfse)
     else { return nil }
-    return try? JSONDecoder().decode(Self.self, from: decoded as Data)
+    return try? JSONDecoder().decode(T.self, from: decoded as Data)
   }
 
-  func publish() throws {
-    let encoded = try JSONEncoder().encode(self) as NSData
+  private static func write<T: Encodable>(_ value: T, account: String) throws {
+    let item = item(account)
+    let encoded = try JSONEncoder().encode(value) as NSData
     let values: [String: Any] = [
       kSecValueData as String: try encoded.compressed(using: .lzfse),
       kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
     ]
-    var status = SecItemUpdate(Self.item as CFDictionary, values as CFDictionary)
+    var status = SecItemUpdate(item as CFDictionary, values as CFDictionary)
     if status == errSecItemNotFound {
-      let attributes = Self.item.merging(values) { _, new in new }
+      let attributes = item.merging(values) { _, new in new }
       status = SecItemAdd(attributes as CFDictionary, nil)
     }
     guard status == errSecSuccess else {
@@ -67,6 +75,19 @@ struct WidgetForecast: Codable {
     try JSONEncoder().encode(self).write(to: file, options: options)
   }
 
+  // Only reuse data for this configuration. A device fix may drift slightly
+  // between refreshes, but a move to a new city invalidates the old forecast.
+  static func matching(
+    _ location: WidgetLocation, fix: Place? = nil, shared: Forecast?, cached: Forecast?
+  ) -> Forecast? {
+    [shared, cached].compactMap { $0 }.filter { data in
+      if let city = location.city {
+        return !data.place.automatic && data.place.id == city.id
+      }
+      return data.place.automatic && (fix.map { data.place.distance(to: $0) <= 5000 } ?? true)
+    }.max { $0.fetched < $1.fetched }
+  }
+
   func latest(in cache: URL) -> Forecast? {
     guard let cached = try? Self.read(from: cache).forecast, cached.place == place,
       cached.fetched > (forecast?.fetched ?? 0)
@@ -84,7 +105,7 @@ struct WidgetForecast: Codable {
     {
       return previous
     }
-    guard let data = try? await load(place) else { return previous }
+    guard let data = try? await load(place), data.place == place else { return previous }
     try? Self(place: place, forecast: data).write(to: cache)
     return data
   }

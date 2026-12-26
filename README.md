@@ -12,15 +12,21 @@ The app runs on iOS 17 or later. It uses Swift and SwiftUI, fetches forecasts di
 
 ![Small widgets in daylight and at night, a medium widget with snow and a four-hour forecast, and a large sunset widget with six hours of weather, sunset, sunrise, and wind](Report/Widgets.png)
 
-Open Pixel Weather once and choose a city or allow location access. Touch and hold the Home Screen, open the widget gallery, and search for **Pixel Weather**. Choose a size and tap **Add Widget**. You can add multiple sizes at once. Tap the landscape to open the app.
+Open Pixel Weather once, then touch and hold the Home Screen, open the widget gallery, and search for **Pixel Weather**. Choose a size and tap **Add Widget**. Each new widget starts with **Current location**.
+
+Touch and hold a widget and choose **Edit Widget → Location**. Pick a saved city or search for any city. Searching here leaves your saved list unchanged. Add several widgets, even of the same size, to compare different places. Removing a city from the app’s list won’t stop its widget from updating.
+
+Tap the landscape to open that location in Pixel Weather. The app remembers your choice. Changing the city in the app leaves every widget’s location intact.
 
 The small widget shows current conditions. The medium widget adds the next four hours, with more squares for warmer hours. The large widget shows six hours, upcoming solar events, and wind. The examples above use sample forecasts.
 
-Tap any of the **four rows on the right of the medium widget** or **six hours along the bottom of the large widget** to preview the landscape, temperature, and conditions without opening the app. The large widget also shows the selected time beside the city and updates the wind. Each size keeps its own selection. Tap another hour to compare, or tap the highlighted hour again to return to current conditions. The widget also returns to current conditions when the hour or forecast changes.
+Tap any of the **four rows on the right of the medium widget** or **six hours along the bottom of the large widget** to preview the landscape, temperature, and conditions without opening the app. The large widget also shows the selected time beside the city and updates the wind. The selected hour is separate for each location and widget size. Tap another hour to compare, or tap the highlighted hour again to return to current conditions. The widget also returns to current conditions when the hour or forecast changes.
 
 Each tap animates the landscape for two seconds. The light shifts toward the selected hour while smoke rises, reflections ripple, and rain or snow falls when forecast. The landscape freezes on the last frame, keeping the smoke, ripples, and precipitation in place. Reduce Motion skips the sequence. The iOS 27 simulator also uses a static update to avoid a SpringBoard animation freeze.
 
-All sizes follow the location selected in the app. **Current location** uses the last position obtained while the app was open. The widget can fetch a new forecast from Open-Meteo without opening the app. It requests a refresh about every 30 minutes and prepares the next six hourly updates in advance. iOS controls the actual refresh times. Offline, the widget uses the remaining hours of the saved forecast.
+For **Current location**, open Pixel Weather to grant location access and allow iOS to extend it to widgets. The widget can request a location when iOS refreshes it, even with the app closed. If a fix is temporarily unavailable, **Last location** marks a saved forecast while it still covers the current hour. If access is off, enable it or choose a city in **Edit Widget**. A fixed city needs no location permission.
+
+The widget can fetch a new forecast from Open-Meteo without opening the app. It requests a refresh about every 30 minutes and prepares the next six hourly updates in advance. iOS controls the actual refresh times. Offline, the widget uses the remaining hours of the saved forecast.
 
 ## Run the app
 
@@ -32,7 +38,7 @@ The first forecast requires an internet connection. All graphics and data files 
 
 ## Explore the forecast
 
-- **Choose a place.** Tap the city name or the update time. Choose a card or search at the bottom of **Forecast location**. The app and widgets remember this choice. Select **Current location** to follow your position again.
+- **Choose a place.** Tap the city name or the update time. Choose a card or search at the bottom of **Forecast location**. The app remembers this choice. Select **Current location** to follow your position again.
 - **Scrub through the day.** Drag across the timeline. The first bar shows current conditions. The next 23 bars represent full hours in the selected city's time zone. Bar height shows relative temperature, and a checkered pattern indicates precipitation.
 - **Play the forecast.** Tap the play button to animate the timeline. Tap the wind and daylight summary to jump to a solar or lunar event.
 - **Refresh or use the saved forecast.** Tap the circular arrow to refresh. Offline, the app shows the remaining hours of the saved forecast and its timestamp. If the forecast has expired, reconnect and tap **Retry**.
@@ -59,7 +65,7 @@ The [interface catalog](PixelWeather/Localizable.xcstrings) contains weather des
 
 The app rounds device coordinates to the nearest 0.001° before requesting a forecast from [Open-Meteo](https://open-meteo.com/). Apple location services supply the name of your current city. City searches go to the [Open-Meteo geocoding service](https://open-meteo.com/en/docs/geocoding-api), which uses GeoNames data.
 
-The app stores the latest forecast, timestamp, and location in a protected file on the device. It shares a compressed copy with its widget through a device-only keychain item that is available after the first unlock. This item does not sync to iCloud. The widget caches its own latest response and ignores it when the location changes. The app stores the selected city and the ordered list of saved cities separately in user preferences. Each card has its own protected forecast cache. Opening the list can request the current position even when a saved city is selected. Location services run only in the foreground. While open, it refreshes about every 15 minutes, at the start of each hour, and when connectivity returns.
+The app stores the latest forecast, timestamp, and location in a protected file on the device. The app shares a compressed forecast and its ordered city list with the widget through separate device-only keychain items. These are available after the first unlock and do not sync to iCloud. WidgetKit stores the chosen city or the current location mode for each widget. The widget caches forecasts by location and can reuse a matching forecast from the app. The app stores the selected city and the ordered list of saved cities separately in user preferences. Each card has its own protected forecast cache. Opening the list can request the current position even when a saved city is selected. The app requests location in the foreground. Widgets set to **Current location** can also request it during system updates. While open, the app refreshes about every 15 minutes, at the start of each hour, and when connectivity returns.
 
 ## Project structure
 
@@ -72,7 +78,7 @@ The app stores the latest forecast, timestamp, and location in a protected file 
 
 ## Tests
 
-On a Mac with Xcode installed, run `Tests/check.sh` from the repository root. The Swift checks run offline and cover localization, time and unit formats, daylight saving transitions, forecast caching, and the landscape renderer.
+On a Mac with Xcode installed, run `Tests/check.sh` from the repository root. The Swift checks run offline and cover localization, time and unit formats, daylight saving transitions, forecast caching, widget location isolation and links, and the landscape renderer.
 
 The [reference data](Tests/Reference) includes 2,500 astronomical events for 2026 and ten frames from the original prototype. The tests compare every pixel, using [updated lake reflections](Tests/Reflections) for the water in four scenes. They write comparison images to `build/reference/` and leave the reference files unchanged.
 

@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 
 struct Place: Codable, Equatable, Identifiable {
@@ -256,5 +257,12 @@ enum WeatherAPI {
       hours: hours)
     guard result.window(at: now).count == 24 else { throw invalid }
     return result
+  }
+}
+
+extension Place {
+  func distance(to other: Place) -> CLLocationDistance {
+    CLLocation(latitude: latitude, longitude: longitude).distance(
+      from: CLLocation(latitude: other.latitude, longitude: other.longitude))
   }
 }

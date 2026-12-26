@@ -39,6 +39,7 @@ struct Example: Decodable {
 }
 @main struct Checks {
   static func main() async throws {
+    try await checkWidgetLocations()
     try await checkWidgetForecast()
     try checkHours()
     checkAdaptiveScene()
@@ -319,4 +320,60 @@ func checkWidgetForecast() async throws {
   precondition(expiry[1].time == last + 3600)
   precondition(WidgetForecast.entries(for: offline, at: last + 3600)[0].day == nil)
   print("Verified widget selection, refresh, hourly entries, offline fallback, and expiry")
+}
+
+func checkWidgetLocations() async throws {
+  let prague = Place(name: "Prague", latitude: 50.08, longitude: 14.42, region: "Czechia")
+  let london = Place(
+    name: "London", latitude: 51.5, longitude: -0.1, language: "en", geonameID: 2643743,
+    region: "England, United Kingdom")
+  let oslo = Place(name: "Oslo", latitude: 59.9, longitude: 10.75)
+  let a = WidgetLocation(city: prague)
+  let b = WidgetLocation(city: london)
+  let saved = [london, prague]
+  precondition(WidgetLocation.matches("", saved: saved, results: []) == [.current, b, a])
+  precondition(WidgetLocation.matches("czech", saved: saved, results: []) == [a])
+  precondition(WidgetLocation.matches(" lon ", saved: saved, results: [london]) == [b])
+  precondition(WidgetLocation.matches("oslo", saved: saved, results: [oslo]) == [.init(city: oslo)])
+  precondition(WidgetLocation.matches("", saved: [prague], results: []) == [.current, a])
+  // A deleted or unsaved city is restored without consulting the list or network.
+  let island = Place(
+    name: "São Tomé", latitude: 0.34, longitude: 6.73, region: "São Tomé & Príncipe")
+  for choice in [a, b, .current, WidgetLocation(city: island)] {
+    precondition(WidgetLocation(identifier: choice.identifier) == choice)
+    precondition(WidgetLocation(url: choice.url) == choice)
+  }
+  for invalid in ["", "v2.invalid", "v1.bad", "current?"] {
+    precondition(WidgetLocation(identifier: invalid) == nil)
+  }
+  for invalid in [
+    "pixelweather://other?location=current", "https://forecast?location=current",
+    "pixelweather://forecast?location=current&location=current", "pixelweather://forecast",
+  ] {
+    precondition(WidgetLocation(url: URL(string: invalid)!) == nil)
+  }
+  let invalid = WidgetLocation(city: Place(name: "Unknown", latitude: 91, longitude: 0))
+  precondition(WidgetLocation(url: invalid.url) == nil)
+  var device = prague
+  device.automatic = true
+  precondition(WidgetLocation(city: device).url == WidgetLocation.current.url)
+  precondition(Set([a.cache, b.cache, WidgetLocation.current.cache]).count == 3)
+
+  let bytes = try Data(contentsOf: URL(fileURLWithPath: "Tests/Reference/forecast.json"))
+  let now = 1767269700.0
+  let first = try WeatherAPI.decode(bytes, place: prague, now: now)
+  let second = try WeatherAPI.decode(bytes, place: london, now: now + 60)
+  let local = try WeatherAPI.decode(bytes, place: device, now: now)
+  precondition(WidgetForecast.matching(a, shared: second, cached: first)?.place == prague)
+  precondition(WidgetForecast.matching(b, shared: first, cached: second)?.place == london)
+  precondition(WidgetForecast.matching(a, shared: local, cached: second) == nil)
+  precondition(WidgetForecast.matching(.current, shared: first, cached: local)?.place == device)
+  precondition(WidgetForecast.matching(.current, fix: london, shared: second, cached: local) == nil)
+  let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: file) }
+  let wrong = await WidgetForecast(place: prague, forecast: nil).refreshed(at: now, cache: file) {
+    _ in second
+  }
+  precondition(wrong == nil && !FileManager.default.fileExists(atPath: file.path))
+  print("Verified widget location search, offline identity, links and forecast isolation")
 }

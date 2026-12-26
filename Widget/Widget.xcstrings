@@ -1,193 +1,575 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Weather for the location selected in Pixel Weather.": {
+    "Weather for your current location or a city you choose.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weather for the location selected in Pixel Weather."
+            "value": "Weather for your current location or a city you choose."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El tiempo en la ubicación elegida en Pixel Weather."
+            "value": "El tiempo en tu ubicación actual o en la ciudad que elijas."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Previsão do tempo para o local selecionado no Pixel Weather."
+            "value": "Previsão do tempo para sua localização atual ou uma cidade à sua escolha."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pixel Weatherで選択した場所の天気を表示します。"
+            "value": "現在地または選択した都市の天気を表示します。"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La météo du lieu sélectionné dans Pixel Weather."
+            "value": "La météo à votre position actuelle ou dans la ville de votre choix."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Wetter für den in Pixel Weather ausgewählten Ort."
+            "value": "Wetter für deinen aktuellen Standort oder eine Stadt deiner Wahl."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pixel Weather에서 선택한 지역의 날씨를 표시합니다."
+            "value": "현재 위치 또는 선택한 도시의 날씨를 표시합니다."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pixel Weather’da seçilen konumun hava durumu."
+            "value": "Bulunduğunuz yerin veya seçtiğiniz şehrin hava durumu."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "显示在 Pixel Weather 中所选地点的天气。"
+            "value": "显示当前位置或所选城市的天气。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "顯示在 Pixel Weather 中所選地點的天氣。"
+            "value": "顯示目前位置或所選城市的天氣。"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il meteo della località scelta in Pixel Weather."
+            "value": "Il meteo nella posizione attuale o in una città a tua scelta."
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "الطقس في الموقع المحدد في Pixel Weather."
+            "value": "الطقس في موقعك الحالي أو في مدينة تختارها."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cuaca di lokasi yang dipilih di Pixel Weather."
+            "value": "Cuaca di lokasi saat ini atau kota pilihan Anda."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "สภาพอากาศของสถานที่ที่เลือกใน Pixel Weather"
+            "value": "สภาพอากาศที่ตำแหน่งปัจจุบันหรือเมืองที่คุณเลือก"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Погода в месте, выбранном в Pixel Weather."
+            "value": "Погода в текущем местоположении или выбранном городе."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pogoda dla lokalizacji wybranej w Pixel Weather."
+            "value": "Pogoda w bieżącym położeniu lub wybranym mieście."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Thời tiết tại địa điểm đã chọn trong Pixel Weather."
+            "value": "Thời tiết tại vị trí hiện tại hoặc thành phố bạn chọn."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Het weer op de gekozen locatie in Pixel Weather."
+            "value": "Het weer op je huidige locatie of in een stad naar keuze."
           }
         },
         "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pixel Weather में चुनी गई जगह का मौसम।"
+            "value": "आपके वर्तमान स्थान या आपकी पसंद के शहर का मौसम।"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vädret på platsen du valt i Pixel Weather."
+            "value": "Vädret där du är eller i en valfri stad."
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Počasí v místě vybraném v aplikaci Pixel Weather."
+            "value": "Počasí v aktuální poloze nebo ve vybraném městě."
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vremea în locul selectat în Pixel Weather."
+            "value": "Vremea în locul în care vă aflați sau într-un oraș ales."
           }
         },
         "ms": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cuaca di lokasi yang dipilih dalam Pixel Weather."
+            "value": "Cuaca di lokasi semasa anda atau bandar pilihan anda."
           }
         },
         "da": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vejret på det sted, du har valgt i Pixel Weather."
+            "value": "Vejret på din aktuelle lokalitet eller i en valgfri by."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Погода в місці, вибраному в Pixel Weather."
+            "value": "Погода для поточного місця або вибраного міста."
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Været på stedet du valgte i Pixel Weather."
+            "value": "Været der du er eller i en valgfri by."
           }
         },
         "hu": {
           "stringUnit": {
             "state": "translated",
-            "value": "A Pixel Weatherben kiválasztott hely időjárása."
+            "value": "Az aktuális hely vagy a kiválasztott város időjárása."
           }
         },
         "el": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ο καιρός στην τοποθεσία που επιλέξατε στο Pixel Weather."
+            "value": "Ο καιρός στην τρέχουσα τοποθεσία σας ή σε μια πόλη της επιλογής σας."
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pixel Weatherissa valitun paikan sää."
+            "value": "Nykyisen sijaintisi tai valitsemasi kaupungin sää."
           }
         },
         "hr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vrijeme na lokaciji odabranoj u aplikaciji Pixel Weather."
+            "value": "Vrijeme na trenutačnoj lokaciji ili u odabranom gradu."
           }
         },
         "sk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Počasie na mieste vybranom v aplikácii Pixel Weather."
+            "value": "Počasie na aktuálnom mieste alebo vo vybranom meste."
+          }
+        }
+      }
+    },
+    "Or choose a city in Edit Widget": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Or choose a city in Edit Widget"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O elige una ciudad en Editar widget"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ou escolha uma cidade em Editar Widget"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "または「ウィジェットを編集」で都市を選択"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ou choisissez une ville dans Modifier le widget"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oder wähle unter „Widget bearbeiten“ eine Stadt aus"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "또는 ‘위젯 편집’에서 도시 선택"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veya Araç Takımını Düzenle’den bir şehir seçin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "或在“编辑小组件”中选择城市"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "或在「編輯小工具」中選擇城市"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oppure scegli una città in Modifica widget"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أو اختر مدينة من «تحرير الأداة»"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atau pilih kota di Edit Widget"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "หรือเลือกเมืองในแก้ไขวิดเจ็ต"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Или выберите город в настройках виджета"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lub wybierz miasto w ustawieniach widżetu"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoặc chọn thành phố trong Sửa tiện ích"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Of kies een stad via ‘Wijzig widget’"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "या विजेट संपादित करके शहर चुनें"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eller välj en stad i Ändra widget"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nebo vyberte město v nastavení widgetu"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sau alegeți un oraș în Editați widgetul"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atau pilih bandar dalam Edit Widget"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eller vælg en by i Rediger widget"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Або виберіть місто в налаштуваннях віджета"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eller velg en by i Rediger widget"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vagy válasszon várost a widget beállításaiban"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ή επιλέξτε πόλη στην επεξεργασία του widget"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tai valitse kaupunki widgetin asetuksista"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ili odaberite grad u postavkama widgeta"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alebo vyberte mesto v nastaveniach widgetu"
+          }
+        }
+      }
+    },
+    "Last location": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last location"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última ubicación"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última localização"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前回の位置"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dernière position"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzter Standort"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마지막 위치"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son konum"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次位置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次位置"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ultima posizione"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "آخر موقع"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokasi terakhir"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ตำแหน่งล่าสุด"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последняя позиция"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ostatnia pozycja"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vị trí gần nhất"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laatste locatie"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "पिछला स्थान"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senaste plats"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poslední poloha"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ultima poziție"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokasi terakhir"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seneste lokalitet"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остання позиція"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siste posisjon"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utolsó hely"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Τελευταία θέση"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viime sijainti"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadnja lokacija"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posledná poloha"
           }
         }
       }

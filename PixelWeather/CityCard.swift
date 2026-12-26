@@ -1,4 +1,3 @@
-import CoreLocation
 import Foundation
 
 /// The list owns these previews. Only WeatherStore.select can promote one to the dashboard.
@@ -80,12 +79,5 @@ import Foundation
       guard !Task.isCancelled else { return }
       failed = true
     }
-  }
-}
-
-extension Place {
-  func distance(to other: Place) -> CLLocationDistance {
-    CLLocation(latitude: latitude, longitude: longitude).distance(
-      from: CLLocation(latitude: other.latitude, longitude: other.longitude))
   }
 }

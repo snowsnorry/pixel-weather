@@ -452,6 +452,7 @@
 				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_TESTABILITY = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "PixelWeather-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Pixel Weather";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is used for the local forecast. You can also choose a city manually.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -477,6 +478,7 @@
 				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "PixelWeather-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Pixel Weather";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is used for the local forecast. You can also choose a city manually.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

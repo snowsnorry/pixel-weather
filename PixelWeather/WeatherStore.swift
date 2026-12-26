@@ -1,5 +1,3 @@
-import CoreLocation
-import MapKit
 import Network
 import SwiftUI
 import WidgetKit
@@ -44,6 +42,7 @@ enum Panel: String, Identifiable {
     {
       saved = places.map { CityCard($0) }
     }
+    if !isolated { publishCities() }
     var previous: Forecast?
     if !isolated, let bytes = try? Data(contentsOf: file),
       let saved = try? JSONDecoder().decode(Forecast.self, from: bytes),
@@ -54,7 +53,7 @@ enum Panel: String, Identifiable {
       cached = true
       nextHour = day?.samples.dropFirst().first?.time ?? (saved.hours.last?.time ?? 0) + 3600
     }
-    publish(place: chosen ?? previous?.place, data: previous)
+    if let previous { publish(previous) }
     monitor.pathUpdateHandler = { [weak self] path in
       let online = path.status == .satisfied
       Task { @MainActor in
@@ -71,19 +70,28 @@ enum Panel: String, Identifiable {
   private func matches(_ p: Place) -> Bool {
     chosen.map { !p.automatic && $0.id == p.id } ?? p.automatic
   }
-  private func publish(place: Place?, data: Forecast?) {
-    let update = WidgetForecast(place: place, forecast: data)
-    if let old = WidgetForecast.shared,
-      old.place == place, old.forecast?.fetched == update.forecast?.fetched
+  // Share weather data, never the selection. Opening a different city without
+  // a forecast must not evict the last usable forecast or reload every widget.
+  private func publish(_ data: Forecast) {
+    if let old = WidgetForecast.shared?.forecast,
+      old.place == data.place, old.fetched >= data.fetched
     {
       return
     }
     do {
-      try update.publish()
+      try WidgetForecast(place: data.place, forecast: data).publish()
       WidgetCenter.shared.reloadTimelines(ofKind: WidgetForecast.kind)
     } catch { notice = String(localized: "Couldn’t save forecast") }
   }
+  private func publishCities() {
+    let cities = saved.compactMap(\.place)
+    guard WidgetForecast.savedCities != cities else { return }
+    do {
+      try WidgetForecast.publishCities(cities)
+    } catch { notice = String(localized: "Couldn’t save forecast") }
+  }
   func saveCities() {
+    publishCities()
     UserDefaults.standard.set(
       try? JSONEncoder().encode(saved.compactMap(\.place)), forKey: "SavedCities")
   }
@@ -115,7 +123,7 @@ enum Panel: String, Identifiable {
       nextHour = restored.samples.dropFirst().first?.time ?? candidate.fetched + 3600
       persist(candidate)
     }
-    publish(place: day?.data.place ?? place, data: day?.data)
+    if let day { publish(day.data) }
     refresh()
   }
   func setActive(_ value: Bool) {
@@ -143,7 +151,6 @@ enum Panel: String, Identifiable {
       guard !Task.isCancelled else { return }
       defer { if !Task.isCancelled { loading = false } }
       var locating = false
-      var requestedPlace: Place?
       do {
         let place: Place
         if var selected = chosen {
@@ -168,12 +175,11 @@ enum Panel: String, Identifiable {
         {
           day = nil
         }
-        requestedPlace = place
         let data = try await WeatherAPI.load(place)
         try Task.checkCancellation()
         day = Day(data, at: data.fetched)
         cached = false
-        publish(place: place, data: data)
+        publish(data)
         nextHour = day?.samples.dropFirst().first?.time ?? data.fetched + 3600
         nextUpdate = min(data.fetched + 900, nextHour)
         persist(data)
@@ -185,8 +191,6 @@ enum Panel: String, Identifiable {
           if day == nil && !autoRequested { panel = .places }
           autoRequested = true
         } else {
-          // Keep the new coordinates available for an independent widget retry.
-          if day == nil, let requestedPlace { publish(place: requestedPlace, data: nil) }
           notice =
             day == nil
             ? String(localized: "Forecast unavailable") : String(localized: "Couldn’t update")
@@ -206,89 +210,9 @@ enum Panel: String, Identifiable {
   // The dashboard and the current-location row can need the same one-shot fix.
   func currentPlace() async throws -> Place {
     if let locationRequest { return try await locationRequest.value }
-    let request = Task { [locator] in
-      let fix = try await locator.locate()
-      let point = fix.coordinate
-      let city = await Self.city(fix)
-      return Place(
-        name: city ?? String(localized: "My location"),
-        latitude: (point.latitude * 1000).rounded() / 1000,
-        longitude: (point.longitude * 1000).rounded() / 1000,
-        language: DisplayPreferences.appLanguage, automatic: true)
-    }
+    let request = Task { [locator] in try await locator.place() }
     locationRequest = request
     defer { locationRequest = nil }
     return try await request.value
-  }
-  private static func city(_ fix: CLLocation) async -> String? {
-    if #available(iOS 26, *) {
-      let request = MKReverseGeocodingRequest(location: fix)
-      request?.preferredLocale = DisplayPreferences.cityLocale
-      let results = try? await request?.mapItems
-      return results?.first?.addressRepresentations?.cityName
-    }
-    return try? await CLGeocoder().reverseGeocodeLocation(
-      fix, preferredLocale: DisplayPreferences.cityLocale
-    ).first?.locality
-  }
-}
-
-@MainActor private final class Locator: NSObject, @preconcurrency CLLocationManagerDelegate {
-  private let manager = CLLocationManager()
-  private var pending: CheckedContinuation<CLLocation, Error>?
-  private var timeout: Task<Void, Never>?
-  override init() {
-    super.init()
-    manager.desiredAccuracy = kCLLocationAccuracyKilometer
-    manager.delegate = self
-  }
-  func locate() async throws -> CLLocation {
-    try await withCheckedThrowingContinuation { continuation in
-      pending = continuation
-      if manager.authorizationStatus == .notDetermined {
-        manager.requestWhenInUseAuthorization()
-      } else {
-        request()
-      }
-    }
-  }
-  var authorized: Bool {
-    manager.authorizationStatus == .authorizedAlways
-      || manager.authorizationStatus == .authorizedWhenInUse
-  }
-  var undetermined: Bool { manager.authorizationStatus == .notDetermined }
-  private func request() {
-    guard pending != nil else { return }
-    switch manager.authorizationStatus {
-    case .authorizedAlways, .authorizedWhenInUse:
-      timeout?.cancel()
-      manager.requestLocation()
-      timeout = Task {
-        do {
-          try await Task.sleep(for: .seconds(12))
-          finish(.failure(CLError(.locationUnknown)))
-        } catch {}
-      }
-    case .notDetermined: break
-    default: finish(.failure(CLError(.denied)))
-    }
-  }
-  private func finish(_ result: Result<CLLocation, Error>) {
-    timeout?.cancel()
-    timeout = nil
-    let c = pending
-    pending = nil
-    c?.resume(with: result)
-  }
-  func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) { request() }
-  func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-    if let fix = locations.last {
-      finish(.success(fix))
-    } else {
-      finish(.failure(CLError(.locationUnknown)))
-    }
-  }
-  func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-    finish(.failure(error))
   }
 }

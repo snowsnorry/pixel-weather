@@ -44,6 +44,10 @@ private struct WeatherHome: View {
     .sheet(
       isPresented: Binding(get: { store.panel == .places }, set: { if !$0 { store.panel = nil } })
     ) { Places(store: store) }
+    .onOpenURL { url in
+      guard let location = WidgetLocation(url: url) else { return }
+      store.select(location.city)
+    }
     .onChange(of: phase, initial: true) { store.setActive(phase == .active) }
     .task {
       while !Task.isCancelled {

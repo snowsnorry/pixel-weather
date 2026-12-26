@@ -21,6 +21,7 @@ struct WeatherWidget: View {
   let size: Size
   var selectedIndex = 0
   var motion: WidgetMotion?
+  var locationStale = false
 
   var body: some View {
     let index = (0...size.hourCount).contains(selectedIndex) && selectedIndex < day.samples.count
@@ -33,7 +34,7 @@ struct WeatherWidget: View {
       let scale = layout.scale
       let landscape = WidgetLandscape(
         day: day, sample: sample, frame: frame, palette: palette, layout: layout,
-        motion: size == .small ? nil : motion)
+        motion: size == .small ? nil : motion, locationStale: locationStale)
       switch size {
       case .small:
         landscape
@@ -90,6 +91,7 @@ private struct WidgetLandscape: View {
   private var large: Bool { layout.family == .large }
   private var scale: CGFloat { layout.scale }
   var motion: WidgetMotion?
+  var locationStale = false
   @Environment(\.locale) private var locale
 
   @Environment(\.accessibilityReduceMotion) private var reduced
@@ -179,8 +181,17 @@ private struct WidgetLandscape: View {
                   .layoutPriority(1)
               }
             }
-            Text(sample.label(frame.moment)).font(
-              .system(size: (large ? 15 : 12) * scale, weight: .medium))
+            if locationStale {
+              Label {
+                Text("Last location", tableName: "Widget")
+              } icon: {
+                Image(systemName: "location.slash")
+              }
+              .font(.system(size: (large ? 14 : 11) * scale, weight: .semibold))
+            } else {
+              Text(sample.label(frame.moment)).font(
+                .system(size: (large ? 15 : 12) * scale, weight: .medium))
+            }
           }
           .lineLimit(1).minimumScaleFactor(0.72)
           .shadow(color: .ink.opacity(0.85), radius: 1, y: 1)
@@ -265,7 +276,8 @@ private struct HourlyOutlook: View {
         .accessibilityLabel(label)
         #if WIDGET
           Button(intent: SelectForecastHour(
-            time: selected ? 0 : sample.time, previousTime: selectedTime, medium: vertical)
+            time: selected ? 0 : sample.time, previousTime: selectedTime, medium: vertical,
+            locationKey: WidgetLocation(city: day.data.place).key)
           ) {
             column
           }

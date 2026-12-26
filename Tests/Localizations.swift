@@ -58,8 +58,9 @@ private func plist(_ file: URL) throws -> [String: Any] {
 private func checkLocalizations(app: URL?) throws {
   let info = try app.map { try plist($0.appendingPathComponent("Info.plist")) }
   var count = 0
-  for name in ["Localizable", "InfoPlist"] {
-    let file = URL(fileURLWithPath: "PixelWeather/\(name).xcstrings")
+  for name in ["Localizable", "InfoPlist", "Widget"] {
+    let folder = name == "Widget" ? "Widget" : "PixelWeather"
+    let file = URL(fileURLWithPath: "\(folder)/\(name).xcstrings")
     var catalog = try JSONDecoder().decode(Catalog.self, from: Data(contentsOf: file))
     guard catalog.sourceLanguage == "en" else { fail("\(name) source language must be en") }
 
@@ -80,8 +81,16 @@ private func checkLocalizations(app: URL?) throws {
       }
     }
 
-    let expected =
-      name == "Localizable" ? try sourceKeys() : ["NSLocationWhenInUseUsageDescription"]
+    let expected: Set<String>
+    switch name {
+    case "Localizable": expected = try sourceKeys()
+    case "Widget":
+      expected = [
+        "Weather for your current location or a city you choose.",
+        "Or choose a city in Edit Widget", "Last location",
+      ]
+    default: expected = ["NSLocationWhenInUseUsageDescription"]
+    }
     checkKeys(Set(catalog.strings.keys), expected: expected, in: name)
     count += expected.count
     for (key, entry) in catalog.strings {
@@ -91,16 +100,18 @@ private func checkLocalizations(app: URL?) throws {
         guard unit.state == "translated",
           !unit.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { fail("Missing translation for \(tag) \(key)") }
-        if name == "Localizable" && tag == "en" && unit.value != key {
+        if name != "InfoPlist" && tag == "en" && unit.value != key {
           fail("English mismatch for \(key)")
         }
       }
     }
 
     guard let app, let info else { continue }
+    let bundle =
+      name == "Widget" ? app.appendingPathComponent("PlugIns/PixelWeatherWidget.appex") : app
     for tag in tags {
       let path = "\(tag).lproj/\(name).strings"
-      let compiled = try plist(app.appendingPathComponent(path))
+      let compiled = try plist(bundle.appendingPathComponent(path))
       if name == "InfoPlist" {
         for key in bundleNames where compiled[key] != nil {
           guard compiled[key] as? String == info[key] as? String else { fail("\(path) \(key)") }

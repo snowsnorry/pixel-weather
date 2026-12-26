@@ -1,8 +1,8 @@
 import SwiftUI
 import WidgetKit
 
-private extension WeatherWidget.Size {
-  init(_ family: WidgetFamily) {
+extension WeatherWidget.Size {
+  fileprivate init(_ family: WidgetFamily) {
     switch family {
     case .systemMedium: self = .medium
     case .systemLarge: self = .large
@@ -11,72 +11,110 @@ private extension WeatherWidget.Size {
   }
 }
 
+private enum LocationStatus {
+  case available, stale, denied
+}
+
 private struct WeatherEntry: TimelineEntry {
   let date: Date
   let day: Day?
-  let place: Place?
+  let location: WidgetLocation
+  var status: LocationStatus = .available
   var selectedIndex = 0
   var motion: WidgetMotion?
 }
 
-private struct WeatherProvider: TimelineProvider {
-  // The extension keeps its own last successful fetch. It cannot overwrite
-  // the app's selection or its more recent foreground forecast.
-  private let cache = URL.cachesDirectory.appending(path: "LatestWeather.json")
-
+private struct WeatherProvider: AppIntentTimelineProvider {
   func placeholder(in context: Context) -> WeatherEntry {
-    WeatherEntry(date: .now, day: WidgetExample.day.forecast, place: nil)
+    WeatherEntry(date: .now, day: WidgetExample.day.forecast, location: .current)
   }
 
-  func getSnapshot(in context: Context, completion: @escaping (WeatherEntry) -> Void) {
-    let source = WidgetForecast.shared
+  func snapshot(for configuration: ForecastLocationIntent, in context: Context) async
+    -> WeatherEntry
+  {
+    if context.isPreview { return placeholder(in: context) }
+    let location = configuration.location.value
+    if location.city == nil, await !Locator().widgetAuthorized {
+      return WeatherEntry(date: .now, day: nil, location: location, status: .denied)
+    }
+    let data = WidgetForecast.matching(
+      location, shared: WidgetForecast.shared?.forecast,
+      cached: try? WidgetForecast.read(from: location.cache).forecast)
     let now = Date.now
-    let day = source?.latest(in: cache).flatMap { Day($0, at: now.timeIntervalSince1970) }
-    if context.isPreview && day == nil {
-      completion(placeholder(in: context))
-    } else {
-      completion(WeatherEntry(date: now, day: day, place: source?.place))
-    }
+    return WeatherEntry(
+      date: now, day: data.flatMap { Day($0, at: now.timeIntervalSince1970) }, location: location)
   }
 
-  func getTimeline(in context: Context, completion: @escaping (Timeline<WeatherEntry>) -> Void) {
-    Task {
-      let size = WeatherWidget.Size(context.family)
-      let source = WidgetForecast.shared
-      let start = Date.now.timeIntervalSince1970
-      let cached = source?.latest(in: cache)
-      let fetched: Forecast?
-      if SelectForecastHour.selection(for: size)?.isRecent(for: cached, at: start) == true {
-        fetched = cached
+  func timeline(for configuration: ForecastLocationIntent, in context: Context) async
+    -> Timeline<WeatherEntry>
+  {
+    let location = configuration.location.value
+    let size = WeatherWidget.Size(context.family)
+    let selection = SelectForecastHour.selection(for: size, location: location)
+    let start = Date.now.timeIntervalSince1970
+    let cache = location.cache
+    let cached = try? WidgetForecast.read(from: cache).forecast
+    let shared = WidgetForecast.shared?.forecast
+    var data = WidgetForecast.matching(location, shared: shared, cached: cached)
+    var status = LocationStatus.available
+    let tapped = selection?.isRecent(for: data, at: start) == true
+    var target = location.city
+
+    if target == nil {
+      let locator = await Locator()
+      // Hour buttons reuse the previous fix and its warning without waiting for GPS.
+      let defaults = UserDefaults.standard
+      let staleKey = "lastWidgetLocationUnavailable"
+      if await !locator.widgetAuthorized {
+        status = .denied
+        data = nil
+      } else if tapped {
+        if defaults.bool(forKey: staleKey) { status = .stale }
+      } else if let fix = try? await locator.place() {
+        target = fix
+        defaults.set(false, forKey: staleKey)
+        data = WidgetForecast.matching(location, fix: fix, shared: shared, cached: cached)
+      } else if await locator.widgetAuthorized {
+        defaults.set(true, forKey: staleKey)
+        status = .stale
       } else {
-        fetched = await source?.refreshed(at: start, cache: cache, load: WeatherAPI.load)
+        status = .denied
+        data = nil
       }
-      // A city change can arrive while a network request is in flight.
-      let current = WidgetForecast.shared
-      let data =
-        current?.place == fetched?.place
-          && (fetched?.fetched ?? 0) >= (current?.forecast?.fetched ?? 0)
-        ? fetched : current?.latest(in: cache)
-      let now = Date.now.timeIntervalSince1970
-      let selection = SelectForecastHour.selection(for: size)
-      var entries = WidgetForecast.entries(for: data, at: now).map {
-        entry in
-        WeatherEntry(
-          date: Date(timeIntervalSince1970: entry.time), day: entry.day, place: current?.place,
-          selectedIndex: entry.day.flatMap { selection?.index(in: $0, limit: size.hourCount) } ?? 0)
-      }
-      if let selection, selection.isRecent(for: data, at: now),
-        let entry = entries.first, let day = entry.day
-      {
-        let origin = day.samples.firstIndex { $0.time == selection.previousTime } ?? 0
-        if origin != entry.selectedIndex {
-          entries[0].motion = await WidgetMotion(
-            day: day, from: origin, to: entry.selectedIndex, size: context.displaySize, family: size)
-        }
-      }
-      let next = max(now + 900, (data?.fetched ?? now) + WidgetForecast.refreshInterval)
-      completion(Timeline(entries: entries, policy: .after(Date(timeIntervalSince1970: next))))
     }
+
+    // Keep a matching app forecast even after the app switches cities.
+    if let previous = data, previous.fetched > (cached?.fetched ?? 0) {
+      try? WidgetForecast(place: previous.place, forecast: previous).write(to: cache)
+    }
+    if !tapped, var place = target {
+      if !place.automatic, place.language != DisplayPreferences.appLanguage,
+        let translated = try? await WeatherAPI.localizedCity(place)
+      {
+        place = translated
+      }
+      let source = WidgetForecast(place: place, forecast: data)
+      data = await source.refreshed(at: start, cache: cache, load: WeatherAPI.load) ?? data
+    }
+
+    let now = Date.now.timeIntervalSince1970
+    var entries = WidgetForecast.entries(for: data, at: now).map { entry in
+      WeatherEntry(
+        date: Date(timeIntervalSince1970: entry.time), day: entry.day, location: location,
+        status: status,
+        selectedIndex: entry.day.flatMap { selection?.index(in: $0, limit: size.hourCount) } ?? 0)
+    }
+    if let selection, selection.isRecent(for: data, at: now),
+      let entry = entries.first, let day = entry.day
+    {
+      let origin = day.samples.firstIndex { $0.time == selection.previousTime } ?? 0
+      if origin != entry.selectedIndex {
+        entries[0].motion = await WidgetMotion(
+          day: day, from: origin, to: entry.selectedIndex, size: context.displaySize, family: size)
+      }
+    }
+    let next = max(now + 900, (data?.fetched ?? now) + WidgetForecast.refreshInterval)
+    return Timeline(entries: entries, policy: .after(Date(timeIntervalSince1970: next)))
   }
 }
 
@@ -89,7 +127,8 @@ private struct WeatherEntryView: View {
     Group {
       if let day = entry.day {
         let widget = WeatherWidget(
-          day: day, size: size, selectedIndex: entry.selectedIndex, motion: entry.motion)
+          day: day, size: size, selectedIndex: entry.selectedIndex, motion: entry.motion,
+          locationStale: entry.status == .stale)
         #if targetEnvironment(simulator)
           // SpringBoard in the iOS 27 simulator can freeze the first animation
           // frame until the next tap. Keep the final state readable there.
@@ -104,18 +143,27 @@ private struct WeatherEntryView: View {
         #endif
       } else {
         VStack(spacing: 8) {
-          Image(systemName: entry.place == nil ? "location.magnifyingglass" : "cloud.slash")
-            .font(.title2)
-          Text(entry.place?.name ?? "Pixel Weather").font(.headline)
-          Text(
-            entry.place == nil
-              ? String(localized: "Choose a city") : String(localized: "Forecast unavailable")
-          )
-          .font(.caption)
+          if entry.status == .denied {
+            Image(systemName: "location.slash").font(.title2)
+            Text(String(localized: "Enable location access")).font(.headline)
+            Text("Or choose a city in Edit Widget", tableName: "Widget").font(.caption)
+          } else {
+            Image(systemName: entry.status == .stale ? "location.slash" : "cloud.slash")
+              .font(.title2)
+            Text(entry.location.city?.name ?? String(localized: "Current location")).font(.headline)
+            Text(
+              entry.status == .stale
+                ? String(localized: "Location unavailable")
+                : String(localized: "Forecast unavailable")
+            )
+            .font(.caption)
+          }
         }
+        .minimumScaleFactor(0.75)
         .multilineTextAlignment(.center).foregroundStyle(Color.paper).padding()
       }
     }
+    .widgetURL(entry.location.url)
     .containerBackground(Color.ink, for: .widget)
   }
 }
@@ -123,11 +171,15 @@ private struct WeatherEntryView: View {
 @main
 struct PixelWeatherWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: WidgetForecast.kind, provider: WeatherProvider()) { entry in
+    AppIntentConfiguration(
+      kind: WidgetForecast.kind, intent: ForecastLocationIntent.self, provider: WeatherProvider()
+    ) { entry in
       WeatherEntryView(entry: entry)
     }
     .configurationDisplayName("Pixel Weather")
-    .description(Text("Weather for the location selected in Pixel Weather.", tableName: "Widget"))
+    .description(
+      Text("Weather for your current location or a city you choose.", tableName: "Widget")
+    )
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     .contentMarginsDisabled()
   }
