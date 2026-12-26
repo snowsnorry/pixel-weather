@@ -153,7 +153,7 @@ private final class Painter {
     let m = frame.moment
     let w = frame.weather
     let flash = Lightning(time: elapsed, storm: w.storm)
-    if flash != previousFlash || elapsed - printTime >= 0.08 || previous?.moment.scene != m.scene
+    if flash != previousFlash || elapsed - printTime >= 0.08 || previous?.moment != m
       || previous?.weather != w || previous?.phase != frame.phase || previous?.frozen != frame.frozen
       || previous?.wind != frame.wind || previous?.towardViewer != frame.towardViewer
     {

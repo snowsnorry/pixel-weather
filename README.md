@@ -74,6 +74,7 @@ The app stores the latest forecast, timestamp, and location in a protected file 
 ## Project structure
 
 - [Engine](PixelWeather/Engine) contains the forecast model, astronomical calculations, and landscape renderer.
+- [Alpenglow.swift](PixelWeather/Engine/Alpenglow.swift) uses local sunset and twilight to move the last warm light up the mountain. Clouds soften the glow, and the lake reflects it until the water freezes.
 - [PixelWeatherWidget.swift](Widget/PixelWeatherWidget.swift) provides the WidgetKit timeline for the four [SwiftUI layouts](PixelWeather/WeatherWidget.swift). Open [WidgetPreviews.swift](PixelWeather/WidgetPreviews.swift) in Xcode to preview them.
 - [Lightning.swift](PixelWeather/Engine/Lightning.swift) generates branching bolts, flashes inside clouds, and distant lightning behind the mountain. The landscape renderer lights the terrain before drawing reflections on the lake.
 - [WeatherScene.swift](PixelWeather/WeatherScene.swift) draws smoke, stars, fog, and precipitation. [PixelArt.swift](PixelWeather/PixelArt.swift) defines palettes, symbols, and digits.

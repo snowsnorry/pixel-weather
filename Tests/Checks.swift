@@ -44,6 +44,8 @@ struct Example: Decodable {
     try checkHours()
     try checkDebugScene()
     checkAtmosphere()
+    checkAlpenglow()
+    checkMoonlight()
     checkLightning()
     checkVegetation()
     checkEventDays()
@@ -201,6 +203,110 @@ private func checkAtmosphere() {
 
   checkWind(frame)
   print("Verified moving cloud shadows, open sky, gust intervals, synchronization and calm")
+}
+
+private func checkAlpenglow() {
+  let terrain = Artwork.data("Terrain", "bin")
+  for grid in [SceneGrid(), SceneGrid(height: 422, header: 110)] {
+    let landscape = Landscape(grid: grid)
+    for season in [DebugScene.Season.summer, .winter] {
+      var scene = DebugScene.Preset.golden.scene
+      scene.season = season
+      scene.terrain = season == .winter ? .ice : .water
+      let day = scene.makeDay()
+      let sunset = day.sky.events.first { $0.kind == .set }!.time
+      let dusk = day.sky.events.first { $0.kind == .dusk && $0.time > sunset }!.time
+      let peak = day.frame(at: day.position(sunset))
+      let later = day.frame(at: day.position(mix(sunset, dusk, 0.45)))
+      func glow(_ frame: Frame) -> Alpenglow? {
+        Alpenglow(moment: frame.moment, clear: frame.weather.clear)
+      }
+      precondition(later.moment.solar == nil && glow(later) != nil)
+      precondition(glow(day.frame(at: 12)) == nil)
+      precondition(glow(day.frame(at: day.position(dusk))) == nil)
+
+      // Measure the same patch of rock throughout the hour. A shrinking
+      // lit area alone would not catch a summit that gets brighter.
+      let summit = (62 * 276..<73 * 276).filter { terrain[$0] == 1 }
+      func brightness(_ frame: Frame) -> Double {
+        let pixels = landscape.render(frame).rgba
+        return summit.reduce(0.0) { total, i in
+          let p = pixels[i + grid.extraSky * 276]
+          let red = Double(p & 255), green = Double((p >> 8) & 255), blue = Double((p >> 16) & 255)
+          return total + 0.2126 * red + 0.7152 * green + 0.0722 * blue
+        }
+      }
+      let hour = day.frame(at: day.position(sunset - 3600))
+      let halfHour = day.frame(at: day.position(sunset - 1800))
+      let levels = [hour, halfHour, peak, later].map(brightness)
+      precondition(zip(levels, levels.dropFirst()).allSatisfy(>))
+
+      // Only the summit and its reflection use the three warm accents.
+      func accents(_ frame: Frame) -> [Int] {
+        let colors = glow(frame)?.colors ?? glow(peak)!.colors
+        let pixels = landscape.render(frame).rgba
+        return pixels.indices.filter { colors.contains(pixels[$0]) }
+      }
+      let lit = accents(peak)
+      let shore = grid.shore * 276
+      let rock = lit.filter { $0 < shore }
+      let early = accents(hour).filter { $0 < shore }
+      let middle = accents(halfHour).filter { $0 < shore }
+      precondition(early.count > middle.count && middle.count > rock.count)
+      let fading = accents(later).filter { $0 < shore }
+      precondition(!fading.isEmpty && fading.count < rock.count && fading.last! < rock.last!)
+      precondition(rock.allSatisfy {
+        let i = $0 - grid.extraSky * 276
+        return i >= 0 && i < 98 * 276 && terrain[i] == 1
+      })
+      precondition(lit.contains { $0 >= shore } == !peak.frozen)
+      var cloudy = peak
+      cloudy.weather = Blend(clear: 0.4, cloud: 0.6)
+      let muted = accents(cloudy)
+      precondition(!muted.isEmpty && muted.count < lit.count)
+      cloudy.weather = Blend(cloud: 1)
+      precondition(accents(cloudy).isEmpty)
+    }
+  }
+  print("Verified sunset light, receding twilight, cloud cover and seasonal reflections")
+}
+
+private func checkMoonlight() {
+  let terrain = Artwork.data("Terrain", "bin")
+  for grid in [SceneGrid(), SceneGrid(height: 422, header: 110)] {
+    let landscape = Landscape(grid: grid)
+    let mountain = (0..<142 * 276).filter { terrain[$0] == 1 }
+    let top = mountain.filter { $0 < 82 * 276 }.map { $0 + grid.extraSky * 276 }
+    let foot = mountain.filter { $0 >= 105 * 276 }.map { $0 + grid.extraSky * 276 }
+    // Hold the clock and waves still to isolate the lunar contribution.
+    func render(_ p: Double?, phase: Int = 4, frozen: Bool = false) -> [UInt32] {
+      let moon = p.map { Arc(p: $0, alt: 35) }
+      let frame = Frame(
+        moment: Moment(scene: 23, moon: moon, night: true), phase: phase,
+        weather: Blend(clear: 1), frozen: frozen)
+      return landscape.render(frame).rgba
+    }
+    let dark = render(nil)
+    let ice = render(nil, frozen: true)
+    for rise in [true, false] {
+      func progress(_ distance: Double) -> Double { rise ? distance : 1 - distance }
+      for phase in [1, 2, 4, 7] {
+        precondition(render(progress(0.00001), phase: phase) == dark)
+      }
+      precondition(render(progress(0.00001), frozen: true) == ice)
+      precondition(render(progress(0.06), phase: 0) == dark)
+      let low = render(progress(0.02))
+      let high = render(progress(0.06))
+      let crescent = render(progress(0.06), phase: 1)
+      precondition(foot.allSatisfy { low[$0] == dark[$0] })
+      precondition(foot.contains { high[$0] != dark[$0] })
+      let remaining = top.filter { low[$0] != dark[$0] }.count
+      let lit = top.filter { high[$0] != dark[$0] }.count
+      precondition(remaining > 0 && remaining < lit)
+      precondition(top.filter { crescent[$0] != dark[$0] }.count < lit)
+    }
+  }
+  print("Verified lunar terrain shading, phases and continuity at both horizons")
 }
 
 private func checkLightning() {

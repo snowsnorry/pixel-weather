@@ -47,7 +47,10 @@ struct Artwork: Decodable {
   }
   static let shared = try! JSONDecoder().decode(Artwork.self, from: data("Artwork", "json"))
   func screen(_ x: Int, _ y: Int) -> Double { dither[(y & 7) * 8 + (x & 7)] }
-  func palette(hour h: Double, weather w: Blend, night: Double, ice: Bool) -> ([UInt32], [Double]) {
+  func palette(moment: Moment, weather w: Blend, night: Double, ice: Bool)
+    -> (colors: [UInt32], lighting: [Double], alpenglow: Alpenglow?)
+  {
+    let h = moment.scene
     let j = stops.dropFirst().firstIndex(where: { $0 >= h }) ?? stops.count - 1
     let p = ease(stops[j - 1], stops[j], h)
     let n = stops.count
@@ -87,13 +90,15 @@ struct Artwork: Decodable {
     #if CHECKS
       precondition(channels.count % 3 == 0 && channels.allSatisfy { (0...255).contains($0) })
     #endif
-    let rgb = stride(from: 0, to: channels.count, by: 3).map { i -> UInt32 in
+    var rgb = stride(from: 0, to: channels.count, by: 3).map { i -> UInt32 in
       let r = UInt32(channels[i])
       let g = UInt32(channels[i + 1])
       let b = UInt32(channels[i + 2])
       return r | (g << 8) | (b << 16) | 0xff00_0000
     }
-    return (rgb, Array(values.dropFirst(12)))
+    let alpenglow = Alpenglow(moment: moment, clear: w.clear)
+    if let alpenglow { rgb.append(contentsOf: alpenglow.colors) }
+    return (rgb, Array(values.dropFirst(12)), alpenglow)
   }
 }
 
@@ -131,6 +136,7 @@ struct Moment: Decodable, Equatable {
   var scene: Double
   var solar, moon: Arc?
   var night: Bool
+  var minutesFromSunset: Double?
 }
 struct SkyDisk {
   var x = 66.0, y = 80.0, r: Double, alpha = 0.0

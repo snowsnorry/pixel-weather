@@ -87,7 +87,7 @@ struct Landscape {
       moon.y = min(40, moon.y)
     }
     let night = 1 - ease(4.6, 6.4, h) * (1 - ease(19.4, 21, h))
-    let (rgb, l) = art.palette(hour: h, weather: w, night: night, ice: ice)
+    let (rgb, l, alpenglow) = art.palette(moment: f.moment, weather: w, night: night, ice: ice)
     let sto = sat(1 - w.clear - w.fog)
     let sky = w.clear + w.fog * 0.15
     let mist = max(w.fog, 0.15 * (h > 8.4 ? ease(8.4, 24, h) : 1 - ease(4.6, 6.4, h)))
@@ -96,20 +96,32 @@ struct Landscape {
       1 - ease(5.8, 6.6, h) + ease(0.05, 0.9, max(w.drops, w.flakes, murk)) + ease(18.4, 19.2, h))
     let lit = (1 - night) * (1 - sto * 0.85) * (1 - murk * 0.7)
     let lx = max(-1, min(1, (sun.x - 66) / 40))
-    let ml = max(-1, min(1, (moon.x - 66) / 40))
+    // At either horizon the lunar arc disappears. Fade the halo and the
+    // light reaching the mountain before losing the disk's direction.
+    let arcHeight = f.moment.moon.map { min($0.p, 1 - $0.p) } ?? 0
+    let glow = (1 - cos(Double(f.phase) * .pi / 4)) * 0.5
+    let halo = glow * moon.alpha * night * sky * ease(0, 0.06, arcHeight)
+    let direction = max(-1, min(1, (moon.x - 66) / 40))
+    let lunar = direction * moon.alpha * sky * night * min(1, 2 * glow)
+    let grazing = max(0, glow - 0.5) * ease(0.35, 0.12, arcHeight)
     let low = 1 - night * 0.62
     let dim = max(night, ease(18.3, 19, h))
     let white = ice ? 1 - night * 0.45 : 0
-    let glow = (1 - cos(Double(f.phase) * .pi / 4)) * 0.5
     var mat = self.mat
     let offsets = skyOnly ? [] : vegetation.canopy(f.gust, materials: &mat)
     var tone = [Double](repeating: 0, count: skyOnly ? 276 * rows : mat.count)
+    // Reserve warm accents before quantizing the rest of the landscape.
+    var pixels = [UInt32](repeating: 0, count: tone.count)
     var open =
       skyOnly ? Array(repeating: true, count: tone.count) : mat.prefix(276 * rows).map { $0 == 0 }
     for y in 0..<rows {
       let worldY = unit(y)
       let v = worldY * 142 / Double(grid.shore)
       let terrainY = unit(y - grid.extraSky)
+      // The summit keeps its cool highlights longer than the lower slopes.
+      let descent = ease(31, 65, terrainY)
+      let moonlight = lunar * ease(0.026 * descent, 0.06 + 0.025 * descent, arcHeight)
+      let rim = grazing * ease(48, 31, terrainY)
       let q = sat((v - 21) / 45)
       let skyTone = mix(l[0], l[1], pow(q, l[2] * 0.82)) + 0.055 * w.clear
       for x in 0..<276 {
@@ -132,16 +144,21 @@ struct Landscape {
         case 0:
           if night > 0.02 {
             o += galaxy[i] * night * (1 - q * 0.6)
-            if moon.alpha > 0 {
+            if halo > 0 {
               let d = hypot(u - moon.x, worldY - moon.y)
-              if d >= moon.r { o += exp(-(d - moon.r) / 8) * glow * night * sky }
+              if d >= moon.r { o += exp(-(d - moon.r) / 8) * halo }
             }
           }
         case 1:
+          if let alpenglow {
+            pixels[i] = alpenglow.color(
+              x: x, row: y - grid.extraSky, base: b, slope: n, snow: ice && snow[source] > 0)
+          }
           let behind = min(o, 2.4)
-          o = (b + n * lx * 0.62 * lit + n * ml * 0.35 * night) * l[3] + l[4]
+          o = (b + n * lx * 0.62 * lit + n * moonlight * 0.35) * l[3] + l[4]
           o = b > 2.2 ? mix(o, 1.5 * l[3], ice ? 0 : sto * 0.8) : min(o, behind - 0.42 - sto * 0.25)
           if ice { o = min(o + white * (0.24 - n * 0.42), 1.95 - n * 0.62 + grain[i] * 0.32) }
+          o += rim * max(0, n * moonlight)
           o = mix(o, mix(skyTone, l[1], 0.4), l[5] * (0.45 + 0.55 * ease(34, 68, terrainY)))
         case 2:
           o = (b + n * lx * 0.5 * lit) * l[3] * low + l[4] * 0.7
@@ -234,13 +251,13 @@ struct Landscape {
       lightning?.illuminate(&tone, materials: mat, grid: grid)
     }
     if !skyOnly && !ice {
-      water(f, &tone, l[1], l[0], night, sto, lightX, shine * l[10], shadows)
+      water(f, &tone, l[1], l[0], night, sto, lightX, shine * l[10], shadows, &pixels)
     }
     for disk in disks { tone[disk.index] = disk.tone }
-    var pixels = [UInt32](repeating: 0, count: tone.count)
     for i in tone.indices {
       let m = mat[i]
       let source = offsets.isEmpty ? i : i + Int(offsets[i])
+      if alpenglow != nil && pixels[i] != 0 { continue }
       if !skyOnly && ice && (i >= 276 * grid.shore || (m == 1 && snow[source] > 0)) {
         pixels[i] = rgb[3 + Int(snow[source])]
         continue
@@ -371,7 +388,8 @@ extension Landscape {
 
   private func water(
     _ f: Frame, _ tone: inout [Double], _ horizon: Double, _ top: Double, _ night: Double,
-    _ sto: Double, _ lightX: Double, _ light: Double, _ shadows: CloudShadow?
+    _ sto: Double, _ lightX: Double, _ light: Double, _ shadows: CloudShadow?,
+    _ accents: inout [UInt32]
   ) {
     let wind = min(1, hypot(f.wind, f.towardViewer) / 14)
     let t = f.wave
@@ -408,7 +426,8 @@ extension Landscape {
         let gust = f.gust.at(x: Double(x) / 276, row: u)
         let offset = (wob + chop * (0.9 + 1.15 * gust)) * amp * 2
         let sx = min(275, max(0, Int((Double(x) + offset).rounded())))
-        var o = mix(tone[sy * 276 + sx], mix(horizon, top, u), 0.16 + u * 0.14) - 0.22 - u * 0.2
+        let source = sy * 276 + sx
+        var o = mix(tone[source], mix(horizon, top, u), 0.16 + u * 0.14) - 0.22 - u * 0.2
         let glint =
           noise(ux / (5 + u * 4) + ripple, n * (0.8 - u * 0.35)) + sin(
             d * 2.1 + ux * 0.05 + t * 2.618) * 0.12
@@ -420,6 +439,10 @@ extension Landscape {
         if let path { o = path.illuminate(o, x: x, row: row, ripple: glint) }
         if let shadows, let projected {
           o -= 0.29 * shadows.sample(x: x, row: projected)
+        }
+        // The reflection follows the same displaced sample as the ridge.
+        if accents[source] != 0 && glint > 0.55 && bank[i] == 0 {
+          accents[i] = accents[source]
         }
         o += gust * (glint - 0.56) * 1.55
         tone[i] = Double(Float(o))

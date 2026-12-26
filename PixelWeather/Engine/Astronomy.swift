@@ -198,9 +198,12 @@ struct Astronomy {
     var moon = arc(.moonrise, .transit, .moonset)
     var h = 0.0
     var night = false
+    var minutesFromSunset: Double?
     if let sun = solar {
+      if let set = after(.set) { minutesFromSunset = (t - set) / 60 }
       h = sun.p < 0.5 ? 6 + 13 * sun.p : 12.5 + 16 * (sun.p - 0.5)
     } else if let a = before(.set), let b = after(.rise), b - a < 86400 {
+      minutesFromSunset = (t - a) / 60
       let dusk = all.first { $0.kind == .dusk && $0.time > a && $0.time < b }
       let dawn = all.first { $0.kind == .dawn && $0.time > a && $0.time < b }
       if let d = dusk?.time, let r = dawn?.time {
@@ -228,6 +231,7 @@ struct Astronomy {
       }
     }
     moon?.opacity = 1 - 0.78 * min(sat((h - 5) / 2.5), 1 - sat((h - 19) / 2.5))
-    return Moment(scene: h, solar: solar, moon: moon, night: night)
+    return Moment(
+      scene: h, solar: solar, moon: moon, night: night, minutesFromSunset: minutesFromSunset)
   }
 }

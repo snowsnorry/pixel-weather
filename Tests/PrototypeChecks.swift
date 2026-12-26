@@ -99,7 +99,7 @@ func checkSeasons() {
     let pixels = landscape.render(frame).rgba
     let h = moment.scene
     let night = 1 - ease(4.6, 6.4, h) * (1 - ease(19.4, 21, h))
-    let colors = Artwork.shared.palette(hour: h, weather: weather, night: night, ice: frozen).0
+    let colors = Artwork.shared.palette(moment: moment, weather: weather, night: night, ice: frozen).0
     precondition(pixels.count == size && Set(pixels).isSubset(of: Set(colors)))
     if frozen {
       precondition(pixels.suffix(lakeSize).elementsEqual(mask.map { colors[3 + Int($0)] }))
