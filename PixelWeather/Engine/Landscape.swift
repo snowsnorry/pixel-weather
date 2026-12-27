@@ -22,7 +22,7 @@ struct Landscape {
   private let art = Artwork.shared
   private let vegetation: Vegetation
   private let crystals: [SnowGlints.Site]
-  private let mat, bank, snow: [UInt8], base, turn, grain, edge, galaxy: [Double]
+  private let mat, bank, snow: [UInt8], base, turn, grain, edge, dust: [Double]
   private static let terrain = Artwork.data("Terrain", "bin")
   init(grid: SceneGrid = SceneGrid()) {
     self.grid = grid
@@ -78,10 +78,10 @@ struct Landscape {
       while y < grid.shore && m[y * 276 + x] == 0 { y += 1 }
       return Double(y) / 2
     }
-    galaxy = (0..<(276 * grid.shore)).map { i in
+    dust = (0..<(276 * grid.shore)).map { i in
       let x = unit(i % 276)
       let y = unit(i / 276) - Double(grid.extraSky) * 0.24
-      return exp(-sq((x * 0.62 + y * 1.1 - 78) / 13)) * (fbm(x / 7, y / 5) - 0.28) * 1.15
+      return fbm(x / 7, y / 5) - 0.28
     }
   }
   // Cards share the scene tables. City rows skip terrain shading and reflections.
@@ -109,20 +109,30 @@ struct Landscape {
     return Pixels(rgba: lake, sky: [])
   }
 
-  func render(_ f: Frame, skyOnly: Bool = false, lightning: Lightning? = nil) -> Pixels {
+  private func disk(_ arc: Arc?, moon: Bool, skyOnly: Bool) -> SkyDisk {
+    var body = SkyDisk(arc, moon: moon, edge: edge, grid: grid)
+    if skyOnly {
+      // Keep the arc between the name and temperature on narrow cards.
+      body.x = 53 + body.x * 0.38
+      body.y = min(40, body.y)
+    }
+    return body
+  }
+
+  func starField(for frame: Frame, skyOnly: Bool = false) -> StarField? {
+    let moon = disk(frame.phase == 0 ? nil : frame.moment.moon, moon: true, skyOnly: skyOnly)
+    return StarField(grid: grid, frame: frame, moon: moon, skyOnly: skyOnly)
+  }
+
+  func render(
+    _ f: Frame, skyOnly: Bool = false, lightning: Lightning? = nil, stars: StarField? = nil
+  ) -> Pixels {
     let rows = skyOnly ? Self.cardRows : grid.shore
     let h = f.moment.scene
     let w = f.weather
     let ice = f.frozen
-    var sun = SkyDisk(f.moment.solar, moon: false, edge: edge, grid: grid)
-    var moon = SkyDisk(f.phase == 0 ? nil : f.moment.moon, moon: true, edge: edge, grid: grid)
-    if skyOnly {
-      // Keep the arc between the name and temperature on narrow cards.
-      sun.x = 53 + sun.x * 0.38
-      moon.x = 53 + moon.x * 0.38
-      sun.y = min(40, sun.y)
-      moon.y = min(40, moon.y)
-    }
+    let sun = disk(f.moment.solar, moon: false, skyOnly: skyOnly)
+    let moon = disk(f.phase == 0 ? nil : f.moment.moon, moon: true, skyOnly: skyOnly)
     let night = nightLevel(h)
     let (rgb, l, alpenglow) = art.palette(moment: f.moment, weather: w, night: night, ice: ice)
     let sto = sat(1 - w.clear - w.fog)
@@ -183,7 +193,13 @@ struct Landscape {
         switch m {
         case 0:
           if night > 0.02 {
-            o += galaxy[i] * night * (1 - q * 0.6)
+            if let stars {
+              if !stars.band.isEmpty { o += Double(stars.band[i]) * dust[i] }
+            } else {
+              // Standalone artwork without a projected star field uses the original sky.
+              let band = (u * 0.62 + (worldY - Double(grid.extraSky) * 0.24) * 1.1 - 78) / 13
+              o += exp(-sq(band)) * dust[i] * 1.15 * night * (1 - q * 0.6)
+            }
             if halo > 0 {
               let d = hypot(u - moon.x, worldY - moon.y)
               if d >= moon.r { o += exp(-(d - moon.r) / 8) * halo }
@@ -256,6 +272,9 @@ struct Landscape {
     var snowGlints: SnowGlints?
     // Let the water sample the sky behind each disk. The light path below
     // already accounts for the visible part of the sun or moon.
+    let limbX = f.moment.brightLimb.map(cos) ?? (f.phase < 4 ? 1.0 : -1.0)
+    let limbY = f.moment.brightLimb.map(sin) ?? 0
+    let terminator = cos(Double(f.phase) * .pi / 4)
     var disks = [(index: Int, tone: Double)]()
     for (body, lunar) in [(moon, true), (sun, false)] where body.alpha * sky > 0 {
       let r = body.r
@@ -271,8 +290,10 @@ struct Landscape {
           var bright = 3.2
           var visible = 1.0
           if lunar {
-            let edge = cos(Double(f.phase) * .pi / 4) * sqrt(max(0, r * r - dy * dy))
-            visible = f.phase == 4 ? 1 : sat(0.5 + ((f.phase < 4 ? dx : -dx) - edge) / 1.8)
+            let along = dx * limbX + dy * limbY
+            let across = dy * limbX - dx * limbY
+            let edge = terminator * sqrt(max(0, r * r - across * across))
+            visible = f.phase == 4 ? 1 : sat(0.5 + (along - edge) / 1.8)
             let crater =
               sq(dx + 2.2) + sq(dy + 1.8) < 5 || sq(dx - 0.2) + sq(dy + 3) < 2.2
               || sq(dx - 2.6) + sq(dy - 1.6) < 3 || sq(dx + 1.6) + sq(dy - 3.6) < 1

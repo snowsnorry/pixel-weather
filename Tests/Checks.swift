@@ -46,6 +46,8 @@ struct Example: Decodable {
     checkAtmosphere()
     checkAlpenglow()
     checkMoonlight()
+    checkStars()
+    checkProjectedSky()
     checkLightning()
     checkSceneEvents()
     checkRain()
@@ -338,6 +340,140 @@ private func checkMoonlight() {
     }
   }
   print("Verified lunar terrain shading, phases and continuity at both horizons")
+}
+
+private func checkStars() {
+  let day = DebugScene.Preset.milkyWay.scene.makeDay()
+  let midnight = day.frame(at: 0)
+  precondition(midnight.phase == 0 && midnight.moment.night)
+  let grid = SceneGrid(height: 427, header: 110)
+  let landscape = Landscape(grid: grid)
+  let field = landscape.starField(for: midnight)!
+  let sky = landscape.render(midnight, stars: field).sky
+  func star(_ magnitude: Double, in map: StarField) -> StarField.Star {
+    map.stars.first { $0.magnitude == magnitude }!
+  }
+  // Vega, Deneb and Altair in the summer sky at 50 degrees north.
+  let vega = star(0.03, in: field)
+  let deneb = star(1.25, in: field)
+  let altair = star(0.77, in: field)
+  precondition(vega.x > altair.x && altair.x > deneb.x && deneb.y < altair.y)
+  precondition(field.band[deneb.y * 276 + deneb.x] > 0.5)
+  let later = landscape.starField(for: day.frame(at: 1))!
+  precondition(star(0.77, in: later).x > altair.x)
+  var winter = DebugScene()
+  winter.date = DebugScene.calendar.date(from: DateComponents(year: 2026, month: 12, day: 9))!
+  let orion = landscape.starField(for: winter.makeDay().frame(at: 0))!
+  let belt = [2.23, 1.70, 2.05].map { star($0, in: orion) }
+  precondition(belt[0].x > belt[1].x && belt[1].x > belt[2].x)
+  precondition(abs(belt[0].y + belt[2].y - 2 * belt[1].y) <= 1)
+  let time = winter.date.timeIntervalSince1970
+  var south = winter.makeDay().frame(at: 0)
+  south.moment = Astronomy(start: time, end: time + 86400, latitude: -50, longitude: 0).at(time)
+  let southernSky = landscape.starField(for: south)!
+  precondition(star(1.70, in: southernSky).x > star(2.23, in: southernSky).x)
+  precondition(southernSky.band.max()! > orion.band.max()!)
+
+  var windy = midnight, full = midnight, cloudy = midnight
+  windy.towardViewer = 9
+  full.moment.moon = Arc(p: 0.5, alt: 60)
+  full.phase = 4
+  cloudy.weather = Blend(cloud: 1)
+  let moonlit = landscape.starField(for: full)!
+  precondition(moonlit.stars.count < field.stars.count / 2 && moonlit.band.isEmpty)
+  precondition(landscape.starField(for: windy)!.band.max()! < field.band.max()!)
+  precondition(landscape.starField(for: cloudy)!.stars.isEmpty)
+  precondition(landscape.starField(for: day.frame(at: 12))!.stars.isEmpty)
+  let dawn = day.sky.events.first { $0.kind == .dawn }!
+  let early = landscape.starField(for: day.frame(at: day.position(dawn.time)))!
+  precondition(!early.stars.isEmpty && early.stars.allSatisfy { $0.magnitude < 3 })
+  precondition(early.band.isEmpty)
+
+  func draw(_ time: Double) -> [Int: Double] {
+    var pixels = [Int: Double]()
+    field.draw(time: time, sky: sky) { x, y, light, _ in
+      precondition((0..<276).contains(x) && (grid.header..<grid.shore).contains(y))
+      let index = y * 276 + x
+      precondition(sky[index] && (0...1).contains(light))
+      pixels[index] = light
+    }
+    return pixels
+  }
+  let first = draw(0)
+  let next = draw(1)
+  precondition(!first.isEmpty && first == draw(0) && first != next)
+  let steady = field.stars.filter { $0.magnitude > 4.2 && sky[$0.y * 276 + $0.x] }
+  precondition(steady.count > first.count / 2)
+  precondition(steady.filter { first[$0.y * 276 + $0.x] == next[$0.y * 276 + $0.x] }.count
+    > steady.count * 9 / 10)
+  field.draw(time: 1, sky: Array(repeating: false, count: sky.count)) { _, _, _, _ in
+    preconditionFailure("An occluded sky cannot show stars")
+  }
+  print("Verified the Summer Triangle, Orion's Belt, twilight, moonlight and star visibility")
+}
+
+private func checkProjectedSky() {
+  let day = DebugScene.Preset.planets.scene.makeDay()
+  let morning = day.frame(at: 5)
+  let landscape = Landscape(grid: SceneGrid(height: 336, header: 66))
+  let field = landscape.starField(for: morning)!
+  let sky = landscape.render(morning, stars: field).sky
+  precondition(field.planets.count == 3)
+  for body in field.planets {
+    let index = body.y * 276 + body.x
+    precondition(sky[index])
+    var lights = [Double]()
+    for t in [0.0, 1.0] {
+      field.draw(time: t, sky: sky) { x, y, light, tint in
+        if x == body.x && y == body.y {
+          precondition((tint == .red) == (body.planet == .mars))
+          lights.append(light)
+        }
+      }
+    }
+    precondition(lights == [body.light, body.light])
+  }
+  // Geocentric ecliptic longitudes, 2000-01-01 00:00 UT (Swiss Ephemeris).
+  let longitudes: [Planet: Double] = [.venus: 240.95, .mars: 327.57, .jupiter: 25.22]
+  let e = 23.43928 * Double.pi / 180
+  for (body, p, _) in Planet.positions(days: -0.5) {
+    let angle = atan2(p.y * cos(e) + p.z * sin(e), p.x)
+    precondition(abs(wrap(angle * 180 / .pi, 360) - longitudes[body]!) < 0.2)
+  }
+
+  let card = Landscape.card
+  let midnight = day.frame(at: 0)
+  let local = card.starField(for: midnight, skyOnly: true)!
+  let mask = card.render(midnight, skyOnly: true, stars: local).sky
+  precondition(mask.count == 276 * Landscape.cardRows)
+  precondition(local.stars.count > 50 && local.band.count == mask.count)
+  var tints = Set<StarField.Tint>()
+  local.draw(time: 0, sky: mask) { x, y, _, tint in
+    precondition((0..<Landscape.cardRows).contains(y) && mask[y * 276 + x])
+    tints.insert(tint)
+  }
+  precondition(tints.isSuperset(of: [.cool, .warm, .white]))
+  var other = midnight
+  let time = day.samples[0].time
+  other.moment = Astronomy(start: time, end: time + 86400, latitude: 50, longitude: 30).at(time)
+  let east = card.starField(for: other, skyOnly: true)!
+  precondition(east.stars.map(\.x) != local.stars.map(\.x))
+  for m in -146..<525 {
+    precondition(StarField.brightness(Double(m) / 100) > StarField.brightness(Double(m + 1) / 100))
+  }
+
+  // A spring evening crescent at 50 N points down toward the setting Sun.
+  var scene = DebugScene()
+  scene.date = DebugScene.calendar.date(from: DateComponents(year: 2026, month: 3, day: 21))!
+  let evening = scene.makeDay().frame(at: 19)
+  let angle = evening.moment.brightLimb!
+  precondition(evening.phase == 1 && sin(angle) > 0.8 && cos(angle) > 0)
+  var upright = evening
+  upright.moment.brightLimb = nil
+  let tilted = landscape.render(evening)
+  let original = landscape.render(upright)
+  precondition(tilted.sky == original.sky && tilted.rgba != original.rgba)
+  print("Verified card skies, stellar tints, planet positions and crescent orientation")
 }
 
 private func checkSceneEvents() {

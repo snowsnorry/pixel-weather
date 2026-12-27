@@ -47,6 +47,14 @@ The first forecast requires an internet connection. All graphics and data files 
 - **Play the forecast.** Tap the play button to animate the timeline. Tap the wind and daylight summary to jump to a solar or lunar event.
 - **Refresh or use the saved forecast.** Tap the circular arrow to refresh. Offline, the app shows the remaining hours of the saved forecast and its timestamp. If the forecast has expired, reconnect and tap **Retry**.
 
+### Night sky
+
+The main scene, city cards and widgets show the sky for each place and forecast time. The view faces south in the Northern Hemisphere and north in the Southern Hemisphere. Scrub through a clear night to watch constellations move. Stars range from pale blue to soft gold according to their estimated temperature. Faint stars fade in moonlight and twilight. The Milky Way follows the galactic plane, with a little extra contrast on calm summer nights.
+
+[Stars.bin](PixelWeather/Stars.bin) holds 2,195 stars from the [Bright Star Catalogue](https://heasarc.gsfc.nasa.gov/W3Browse/star-catalog/bsc5p.html) through visual magnitude 5.25. The projection uses J2000 coordinates and local sidereal time. Venus, Mars and Jupiter use [JPL’s approximate orbital elements](https://ssd.jpl.nasa.gov/planets/approx_pos.html) for 1800–2050 and shine steadily. The Moon follows the landscape’s stylized arc, with its illuminated side oriented using the local Sun, Moon and zenith. All calculations run offline.
+
+In the debug scene editor, choose **Milky Way** to preview a moonless night or **Morning Planets** to see Venus, Mars and Jupiter before sunrise.
+
 ### Compare cities
 
 Tap **+** in **Forecast location** to search and add a card. You stay in the list and the main forecast stays the same. The search field at the bottom opens a forecast without adding a card. Swipe down to return without changing the selection.

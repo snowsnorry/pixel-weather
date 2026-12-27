@@ -102,6 +102,8 @@ struct DebugScene: Codable, Equatable {
     case sunbreaks = "Sunbreaks & Gusts"
     case golden = "Golden Hour"
     case moon = "Moonlight"
+    case milkyWay = "Milky Way"
+    case planets = "Morning Planets"
     case morning = "Winter Morning"
     case snow = "Snowstorm"
     case driftingSnow = "Drifting Snow"
@@ -122,6 +124,14 @@ struct DebugScene: Codable, Equatable {
         scene.date = calendar.date(from: DateComponents(year: 2026, month: 9, day: 26))!
         scene.hour = 0
         scene.conditions.temperature = 11
+      case .milkyWay:
+        scene.date = calendar.date(from: DateComponents(year: 2026, month: 8, day: 12))!
+        scene.hour = 0
+        scene.conditions = Conditions(temperature: 18, speed: 0.6)
+      case .planets:
+        scene.date = calendar.date(from: DateComponents(year: 2026, month: 12, day: 9))!
+        scene.hour = 5
+        scene.conditions = Conditions(temperature: -5, speed: 1)
       case .morning:
         scene.season = .winter
         scene.hour = 8.25

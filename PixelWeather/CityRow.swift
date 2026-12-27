@@ -162,7 +162,12 @@ struct CardScene: View {
   let framing: Framing
   private var skyOnly: Bool { framing == .sky }
   @Environment(\.accessibilityReduceMotion) private var reduced
-  @State private var image: CGImage?
+  private struct Rendered {
+    let image: CGImage
+    let field: StarField?
+    let sky: [Bool]
+  }
+  @State private var rendered: Rendered?
   @State private var origin = Date.now
 
   private static let neutral: Frame = {
@@ -179,7 +184,8 @@ struct CardScene: View {
     let moving = running && !reduced && frame != nil
     ZStack {
       Color(hex: 0x224560)
-      if let image {
+      if let rendered {
+        let image = rendered.image
         GeometryReader { area in
           let height = area.size.width * CGFloat(image.height) / CGFloat(image.width)
           let overflow = max(0, height - area.size.height)
@@ -187,14 +193,22 @@ struct CardScene: View {
           // in view at the horizon, or follow the sun up to its midday peak.
           let focus = framing == .solarNoon ? 0.12 : skyOnly ? 0.5 : 0.59
           Image(decorative: image, scale: 1).interpolation(.none).resizable().scaledToFill()
+            .overlay {
+              if let field = rendered.field, field.hasLights {
+                TimelineView(.animation(minimumInterval: 1 / 12, paused: !moving)) { tick in
+                  Canvas { context, size in
+                    let time = moving ? tick.date.timeIntervalSince(origin) : 0
+                    field.paint(&context, time: time, sky: rendered.sky, cell: size.width / 276)
+                  }
+                }
+              }
+            }
             .frame(width: area.size.width, height: area.size.height)
             .offset(y: overflow * (0.5 - focus))
             .saturation(frame == nil ? 0.25 : 1)
         }
       }
-      if let frame,
-        frame.weather.drops + frame.weather.flakes > 0 || (skyOnly && frame.moment.night)
-      {
+      if let frame, frame.weather.drops + frame.weather.flakes > 0 {
         TimelineView(.animation(minimumInterval: 1 / 12, paused: !moving)) { tick in
           particles(frame, time: moving ? tick.date.timeIntervalSince(origin) : 0)
         }
@@ -206,12 +220,14 @@ struct CardScene: View {
     ) {
       guard running else { return }
       var sky = frame ?? Self.neutral
+      var field: StarField?
       repeat {
         let wind = max(-6, min(6, sky.wind))
         sky.drift = moving ? Date.now.timeIntervalSince(origin) * wind : 0
-        let result = await Self.render(sky, skyOnly: skyOnly)
+        let result = await Self.render(sky, skyOnly: skyOnly, field: field)
         guard !Task.isCancelled else { return }
-        image = result
+        field = result.field
+        rendered = result
         // Cloud movement is much slower than precipitation. Keep the two clocks separate.
         guard moving, abs(wind) > 0.1, !sky.moment.night || sky.weather.clear < 1 else { return }
         let interval = max(skyOnly ? 0.25 : 0.75, 1 / abs(wind))
@@ -220,8 +236,13 @@ struct CardScene: View {
     }
   }
 
-  @concurrent private static func render(_ sky: Frame, skyOnly: Bool) async -> CGImage {
-    Landscape.card.render(sky, skyOnly: skyOnly).image
+  @concurrent private static func render(
+    _ sky: Frame, skyOnly: Bool, field: StarField?
+  ) async -> Rendered {
+    let landscape = Landscape.card
+    let stars = field ?? landscape.starField(for: sky, skyOnly: skyOnly)
+    let pixels = landscape.render(sky, skyOnly: skyOnly, stars: stars)
+    return Rendered(image: pixels.image, field: stars, sky: pixels.sky)
   }
 
   private func particles(_ sky: Frame, time: Double) -> some View {
@@ -234,17 +255,13 @@ struct CardScene: View {
       let snow = weather.flakes > 0
       let wet = max(weather.flakes, weather.drops)
       var path = Path()
-      for i in 0..<Int(80 * max(wet, weather.clear)) {
+      for i in 0..<Int(80 * wet) {
         let a = hashCell(i, 13)
         let b = hashCell(i, 27)
         let c = hashCell(i, 46)
-        if wet > 0 {
-          let y = wrap(b * height + time * (0.6 + c) * (snow ? 18 : 110), height)
-          let x = wrap(a * 276 + time * sky.wind * 2 + (snow ? sin(time + c * 12) * 4 : 0), 276)
-          path.addRect(CGRect(x: floor(x), y: floor(y), width: snow ? 2 : 1, height: snow ? 2 : 5))
-        } else if sin(time * (1 + c) + 60 * c) > 0.78 {
-          path.addRect(CGRect(x: floor(a * 276), y: floor(b * height), width: 1, height: 1))
-        }
+        let y = wrap(b * height + time * (0.6 + c) * (snow ? 18 : 110), height)
+        let x = wrap(a * 276 + time * sky.wind * 2 + (snow ? sin(time + c * 12) * 4 : 0), 276)
+        path.addRect(CGRect(x: floor(x), y: floor(y), width: snow ? 2 : 1, height: snow ? 2 : 5))
       }
       context.fill(path, with: .color(.white.opacity(snow ? 0.8 : 0.53)))
     }

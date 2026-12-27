@@ -137,6 +137,8 @@ struct Moment: Decodable, Equatable {
   var solar, moon: Arc?
   var night: Bool
   var minutesFromSunrise, minutesFromSunset: Double?
+  var observer: Observer?
+  var brightLimb: Double?
 }
 struct SkyDisk {
   var x = 66.0, y = 80.0, r: Double, alpha = 0.0

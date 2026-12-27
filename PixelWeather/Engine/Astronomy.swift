@@ -4,6 +4,10 @@ import Foundation
 
 private let rad = Double.pi / 180
 private let epoch = 946728000.0
+private func siderealAngle(_ days: Double, longitude: Double) -> Double {
+  rad * (280.46061837 + 360.98564736629 * days + longitude)
+}
+
 private struct Orbit {
   let phi, longitude: Double
   func sun(_ t: Double) -> (Double, Double, Double) {
@@ -83,13 +87,29 @@ private struct Orbit {
       asin(sin(b) * cos(eps) + cos(b) * sin(eps) * sin(l)), 385000.56 + sr / 1000
     )
   }
+  // Project the Sun and the local zenith onto the Moon's tangent plane.
+  // The angle is measured clockwise from screen right. It only rotates the
+  // terminator, leaving the artwork's lunar track and crater map in place.
+  func brightLimb(days: Double) -> Double {
+    let t = days / 36525
+    let (ra, dec, _) = moon(t)
+    let (sunRA, sunDec, _) = sun(t)
+    func angle(_ delta: Double, _ latitude: Double) -> Double {
+      let east = cos(latitude) * sin(delta)
+      let north = cos(dec) * sin(latitude) - sin(dec) * cos(latitude) * cos(delta)
+      return atan2(east, north)
+    }
+    let zenith = angle(siderealAngle(days, longitude: longitude) - ra, phi)
+    return zenith - angle(sunRA - ra, sunDec) - .pi / 2
+  }
+
   struct Position { let angle, altitude, height: Double }
   func position(_ time: Double, _ lunar: Bool) -> Position {
     let d = (time - epoch) / 86400
     let y = d / 365.2425
     let tt = (d + (62.92 + y * (0.32217 + y * 0.005589)) / 86400) / 36525
     let (ra, dec, distance) = lunar ? moon(tt) : sun(tt)
-    let a = rad * (280.46061837 + 360.98564736629 * d + longitude) - ra
+    let a = siderealAngle(d, longitude: longitude) - ra
     let h = asin(max(-1, min(1, sin(phi) * sin(dec) + cos(phi) * cos(dec) * cos(a))))
     let ratio = lunar ? 6378.14 / distance : 0
     let local = h - asin(ratio * cos(h))
@@ -120,10 +140,12 @@ struct SkyEvent: Identifiable {
   var id: Double { time }
 }
 struct Astronomy {
+  private let orbit: Orbit
   private let all: [SkyEvent]
   let events: [SkyEvent], phase: Int
   init(start: Double, end: Double, latitude: Double, longitude: Double) {
     let orbit = Orbit(phi: latitude * rad, longitude: longitude)
+    self.orbit = orbit
     var result = [SkyEvent]()
     // Scan absolute time, so clock changes never skip or duplicate an event.
     for lunar in [false, true] {
@@ -233,8 +255,16 @@ struct Astronomy {
       }
     }
     moon?.opacity = 1 - 0.78 * min(sat((h - 5) / 2.5), 1 - sat((h - 19) / 2.5))
+    let days = (t - epoch) / 86400
+    let season = cos((days - 172) * 2 * .pi / 365.2425)
+    let observer = Observer(
+      days: days, latitude: orbit.phi, sidereal: siderealAngle(days, longitude: orbit.longitude),
+      sunAltitude: orbit.position(t, false).height,
+      summer: sat(season * (orbit.phi < 0 ? -1 : 1)))
+    let limb = moon != nil && phase != 0 && phase != 4 ? orbit.brightLimb(days: days) : nil
     return Moment(
       scene: h, solar: solar, moon: moon, night: night,
-      minutesFromSunrise: minutesFromSunrise, minutesFromSunset: minutesFromSunset)
+      minutesFromSunrise: minutesFromSunrise, minutesFromSunset: minutesFromSunset, observer: observer,
+      brightLimb: limb)
   }
 }

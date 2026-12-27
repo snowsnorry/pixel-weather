@@ -1,5 +1,38 @@
 import SwiftUI
 
+extension StarField {
+  var hasLights: Bool { !stars.isEmpty || !planets.isEmpty }
+
+  // Group pixels by tint and brightness so a dark sky needs only a few fills.
+  func paint(_ context: inout GraphicsContext, time: Double, sky: [Bool], cell: Double) {
+    guard hasLights else { return }
+    let levels = 12
+    var paths = [Path](repeating: Path(), count: levels * Tint.allCases.count)
+    draw(time: time, sky: sky) { x, y, light, tint in
+      let level = Int((light * Double(levels)).rounded())
+      if level > 0 {
+        let rect = CGRect(x: Double(x) * cell, y: Double(y) * cell, width: cell, height: cell)
+        paths[tint.rawValue * levels + level - 1].addRect(rect)
+      }
+    }
+    for tint in Tint.allCases {
+      let ink: Color
+      switch tint {
+      case .cool: ink = Color(hex: 0xc3e6ff)
+      case .white: ink = Color(hex: 0xfffaeb)
+      case .warm: ink = Color(hex: 0xffd69e)
+      case .red: ink = Color(hex: 0xff9673)
+      }
+      for level in 0..<levels {
+        let path = paths[tint.rawValue * levels + level]
+        guard !path.isEmpty else { continue }
+        let color = ink.opacity(Double(level + 1) / Double(levels))
+        context.fill(path, with: .color(color), style: FillStyle(antialiased: false))
+      }
+    }
+  }
+}
+
 struct WeatherScene: View {
   let frame: Frame, base: Color, headerHeight: CGFloat
   @Environment(\.accessibilityReduceMotion) private var reduced
@@ -122,6 +155,7 @@ private final class Painter {
   private var previous: Frame?, image: Image?, visible = [Bool]()
   private var previousFlash: Lightning?
   private var snowGlints: SnowGlints?
+  private var starField: StarField?
   private let eventSeed = Int.random(in: 0...1_000_000)
   private var seed = 59
   private func random() -> Double {
@@ -155,11 +189,13 @@ private final class Painter {
     let m = frame.moment
     let w = frame.weather
     let flash = Lightning(time: elapsed, storm: w.storm)
-    if flash != previousFlash || elapsed - printTime >= 0.08 || previous?.moment != m
-      || previous?.weather != w || previous?.phase != frame.phase || previous?.frozen != frame.frozen
+    let skyChanged = previous?.moment != m || previous?.weather != w || previous?.phase != frame.phase
       || previous?.wind != frame.wind || previous?.towardViewer != frame.towardViewer
+    if skyChanged { starField = landscape.starField(for: frame) }
+    if flash != previousFlash || elapsed - printTime >= 0.08 || skyChanged
+      || previous?.frozen != frame.frozen
     {
-      let p = landscape.render(motion.applying(to: frame), lightning: flash)
+      let p = landscape.render(motion.applying(to: frame), lightning: flash, stars: starField)
       previousFlash = flash
       image = Image(decorative: p.image, scale: 1).interpolation(.none)
       visible = p.sky
@@ -172,19 +208,7 @@ private final class Painter {
     ctx.draw(image, in: bounds)
     let hour = Int(m.scene.rounded()) % 24
     let t = elapsed
-    if w.clear > 0 && (hour < 6 || hour >= 20) {
-      let skyHeight = shore - 100
-      for (a, b, c, d) in points.prefix(Int(skyHeight * 0.85)) {
-        let p = sin(t * (1 + c * 2) + d * 65)
-        if p < 0.6 { continue }
-        let x = floor(a * 688)
-        let y = floor(b * skyHeight)
-        if y < header || !visible[Int(y / cell) * 276 + Int(x / cell)] { continue }
-        var path = Path(CGRect(x: x - 2, y: y, width: 6, height: 2))
-        path.addRect(CGRect(x: x, y: y - 2, width: 2, height: 6))
-        ctx.fill(path, with: .color(Color(hex: 0xfff6d5).opacity(w.clear * (p - 0.6) * 2.5)))
-      }
-    }
+    starField?.paint(&ctx, time: t, sky: visible, cell: cell)
     let driftSnow = DriftingSnow(frame: frame, motion: motion)
     if let snow = driftSnow {
       let lake = landscape.driftingIce(snow, frame: frame)

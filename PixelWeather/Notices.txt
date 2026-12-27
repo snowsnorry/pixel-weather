@@ -31,3 +31,36 @@ SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRU
 HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
 TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Bright Star Catalogue, 5th Revised Edition (preliminary)
+D. Hoffleit and W. H. Warren Jr., Yale University Observatory, 1991
+https://heasarc.gsfc.nasa.gov/W3Browse/star-catalog/bsc5p.html
+Source conversion by Bretton Wade https://github.com/brettonw/YaleBrightStarCatalog
+Stars.bin contains J2000 right ascension, declination and visual magnitude through V = 5.25, sorted by brightness and rounded to hundredths. The last byte per star encodes estimated temperature in hundreds of kelvin, capped at 25,500 K.
+
+MIT License
+
+Copyright (c) 2016 Bretton Wade
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+Planetary positions
+The orbital calculations use Table 1 of Approximate Positions of the Planets, NASA/JPL Solar System Dynamics.
+https://ssd.jpl.nasa.gov/planets/approx_pos.html
