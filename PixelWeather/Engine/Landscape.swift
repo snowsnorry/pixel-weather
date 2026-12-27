@@ -325,6 +325,7 @@ struct Landscape {
     var boat: BoatPose?
     if !skyOnly && !ice {
       boat = water(f, &tone, l[1], l[0], night, lightX, shine * l[10], shadows, &pixels)
+      morningMist(f, &tone, materials: mat, light: l[9])
     }
     for disk in disks { tone[disk.index] = disk.tone }
     for i in tone.indices {
@@ -364,6 +365,44 @@ struct Landscape {
 }
 
 extension Landscape {
+  // Shallow mist straddles the far waterline. Shade it after reflections
+  // so the wisps stay continuous across the shore instead of rippling twice.
+  private func morningMist(
+    _ f: Frame, _ tone: inout [Double], materials: [UInt8], light: Double
+  ) {
+    guard let minutes = f.moment.minutesFromSunrise, (-55..<110).contains(minutes) else { return }
+    // A passing gust moves the mist, but only sustained wind clears it.
+    let speed = hypot(f.wind, f.towardViewer) / f.gust.boost
+    let dry = f.weather.clear + f.weather.cloud
+    let dawn = ease(-55, -10, minutes) * ease(110, 5, minutes)
+      * ease(3.5, 5, f.moment.scene) * ease(11, 9, f.moment.scene)
+    let strength = dawn * ease(5, 1.5, speed) * dry
+    guard strength > 0 else { return }
+
+    // Sample the shape once per column. Layers travel at different speeds
+    // and slowly curl in place even when there is no horizontal wind.
+    for near in [false, true] {
+      let flow = f.drift * (near ? 2.4 : 1.35)
+      let phase = f.wave * 0.10 + f.depthDrift * 0.04 + (near ? 18 : 3)
+      for x in 0..<276 {
+        let u = Double(x) - flow
+        let bank = noise(u / 36, phase)
+        let curl = noise(u / 13, phase * 1.4)
+        let density = ease(0.14, 0.77, bank * 0.7 + curl * 0.3)
+        guard density > 0 else { continue }
+        let center = (near ? 3.5 : -3) + (curl - 0.5) * 3 - density * 1.5
+        let radius = (near ? 1.6 : 3.5) + density * 2.5
+        let opacity = strength * density * (near ? 0.68 : 0.6)
+        for dy in Int(ceil(center - radius))...Int(floor(center + radius)) {
+          let i = (grid.shore + dy) * 276 + x
+          guard materials[i] <= 4 || materials[i] == 12 else { continue }
+          let profile = sq(1 - sq((Double(dy) - center) / radius))
+          tone[i] = mix(tone[i], light, opacity * profile)
+        }
+      }
+    }
+  }
+
   private func clouds(
     _ f: Frame, _ t: inout [Double], _ open: inout [Bool], _ mat: [UInt8], _ cloud: Double, _ lx: Double,
     _ sto: Double, _ night: Double, _ murk: Double, sun: SkyDisk, moon: SkyDisk, halo: Double,

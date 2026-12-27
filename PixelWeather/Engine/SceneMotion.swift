@@ -47,6 +47,7 @@ struct Gust: Equatable {
   }
 
   var strength: Double { pulse(phase, radius: width) }
+  var boost: Double { 1 + 0.55 * strength }
 
   private func age(x: Double, row: Double) -> Double {
     phase - travel * ((x - 0.5) * across + (row - 0.5) * depth * 0.65)
@@ -81,8 +82,7 @@ struct SceneMotion {
   private(set) var snowTravel = 0.0
   private(set) var smokePhase = 0.0
   private(set) var gust = Gust()
-  private var boost: Double { 1 + 0.55 * gust.strength }
-  var wind: Double { horizontal * boost }
+  var wind: Double { horizontal * gust.boost }
   private var chimneyPressure: Double { gust.at(x: 525.0 / 688, row: 0) }
 
   // Apply the local gust after limiting the base lean, leaving enough
@@ -103,9 +103,9 @@ struct SceneMotion {
     cycles += dt / Gust.interval(speed: speed, cycle: Int(cycles))
     gust = Gust(cycles: cycles, wind: horizontal, towardViewer: towardViewer)
     drift += wind * dt
-    depthDrift += towardViewer * boost * dt
+    depthDrift += towardViewer * gust.boost * dt
     // Distance along the flow stays continuous when the wind turns.
-    snowTravel += dt * 71 * tanh(speed / 15) * boost
+    snowTravel += dt * 71 * tanh(speed / 15) * gust.boost
     smokePhase += dt * (0.35 + 0.16 * tanh(speed / 12) + 0.18 * chimneyPressure)
     // Keep individual crests readable at the terrain pass's lower frame rate.
     waves += dt * (0.24 + 2.2 * tanh(speed / 11) * (1 + 0.35 * gust.strength))
@@ -115,7 +115,7 @@ struct SceneMotion {
     var f = frame
     f.wave = waves
     f.wind = wind
-    f.towardViewer = towardViewer * boost
+    f.towardViewer = towardViewer * gust.boost
     f.drift = drift
     f.depthDrift = depthDrift
     f.gust = gust

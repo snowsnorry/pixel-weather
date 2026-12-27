@@ -46,6 +46,7 @@ struct Example: Decodable {
     try checkHours()
     try checkDebugScene()
     checkAtmosphere()
+    checkMorningMist()
     checkLakeside()
     checkBoatLight()
     checkAlpenglow()
@@ -213,6 +214,62 @@ private func checkAtmosphere() {
 
   checkWind(frame)
   print("Verified moving cloud shadows, open sky, gust intervals, synchronization and calm")
+}
+
+private func checkMorningMist() {
+  let day = DebugScene.Preset.moon.scene.makeDay()
+  let sunrise = day.sky.events.first { $0.kind == .rise }!.time
+  let terrain = Artwork.data("Terrain", "bin")
+  for grid in [SceneGrid(), SceneGrid(height: 427, header: 110)] {
+    let landscape = Landscape(grid: grid)
+    var dawn = day.frame(at: day.position(sunrise))
+    dawn.wind = 0
+    // Keep the sky and waves fixed. Overcast also rules out alpenglow,
+    // which uses the same sunrise time for the summit and its reflection.
+    dawn.weather = Blend(cloud: 1)
+    func changed(_ frame: Frame) -> Set<Int> {
+      var reference = frame
+      reference.moment.minutesFromSunrise = nil
+      let a = landscape.render(frame).rgba, b = landscape.render(reference).rgba
+      return Set(a.indices.filter { a[$0] != b[$0] })
+    }
+    let first = changed(dawn)
+    precondition(first.contains { $0 / 276 < grid.shore })
+    precondition(first.contains { $0 / 276 >= grid.shore })
+    for i in first {
+      precondition((-13...10).contains(i / 276 - grid.shore))
+      let material = terrain[i - grid.extraSky * 276]
+      precondition(material <= 4 || material == 12)
+    }
+    var moving = dawn
+    moving.wave = 1.5
+    let calm = changed(moving)
+    precondition(!calm.isEmpty && calm != first)
+    moving.drift = 12
+    let east = changed(moving)
+    moving.drift = -12
+    precondition(!east.isEmpty && east != changed(moving))
+    var later = dawn
+    later.moment.minutesFromSunrise = 70
+    let fading = changed(later)
+    precondition(!fading.isEmpty && fading.count < first.count)
+    for minutes in [-55.0, 110] {
+      later.moment.minutesFromSunrise = minutes
+      precondition(changed(later).isEmpty)
+    }
+    var ice = dawn, windy = dawn, headwind = dawn
+    ice.frozen = true
+    windy.wind = -5
+    headwind.towardViewer = 5
+    for off in [ice, windy, headwind] { precondition(changed(off).isEmpty) }
+    for kind in [Kind.rain, .storm, .fog, .snow] {
+      var wet = dawn
+      wet.weather = Blend()
+      wet.weather.add(kind, weight: 1, wet: 1)
+      precondition(changed(wet).isEmpty)
+    }
+  }
+  print("Verified morning mist placement, drift, dissipation, ice and wet weather")
 }
 
 private func checkLakeside() {
