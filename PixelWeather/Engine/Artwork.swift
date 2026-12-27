@@ -9,6 +9,12 @@ func ease(_ a: Double, _ b: Double, _ x: Double) -> Double {
   return k * k * (3 - 2 * k)
 }
 func sq(_ x: Double) -> Double { x * x }
+func tint(_ base: UInt32, _ rgb: (Double, Double, Double), _ weight: Double) -> UInt32 {
+  func channel(_ shift: Int, _ value: Double) -> UInt32 {
+    UInt32(mix(Double((base >> shift) & 255), value, weight).rounded()) << shift
+  }
+  return channel(0, rgb.0) | channel(8, rgb.1) | channel(16, rgb.2) | 0xff00_0000
+}
 func wrap(_ x: Double, _ n: Double) -> Double { x - floor(x / n) * n }
 func hashCell(_ x: Int, _ y: Int) -> Double {
   var h = UInt32(truncatingIfNeeded: x &* 374_761_393 &+ y &* 668_265_263)
@@ -177,8 +183,14 @@ struct SkyDisk {
 struct Frame: Equatable {
   var moment: Moment, phase: Int, weather: Blend, frozen: Bool
   var temperature = 0.0
+  var localHour: Double?
+  var elapsed = 0.0
   var drift = 0.0, wind = 0.0, wave = 0.0, towardViewer = 0.0, depthDrift = 0.0
   var gust = Gust()
+
+  var daytimeFog: Double {
+    weather.fog * ease(8.4, 9.6, moment.scene) * (1 - ease(18.4, 20, moment.scene))
+  }
 }
 struct Pixels {
   let rgba: [UInt32], sky: [Bool]

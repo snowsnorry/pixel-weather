@@ -113,6 +113,7 @@ struct SceneMotion {
 
   func applying(to frame: Frame) -> Frame {
     var f = frame
+    f.elapsed = elapsed
     f.wave = waves
     f.wind = wind
     f.towardViewer = towardViewer * gust.boost

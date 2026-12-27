@@ -193,7 +193,8 @@ private final class Painter {
       || previous?.wind != frame.wind || previous?.towardViewer != frame.towardViewer
     if skyChanged { starField = landscape.starField(for: frame) }
     if flash != previousFlash || elapsed - printTime >= 0.08 || skyChanged
-      || previous?.frozen != frame.frozen
+      || previous?.frozen != frame.frozen || previous?.localHour != frame.localHour
+      || previous?.temperature != frame.temperature
     {
       let p = landscape.render(motion.applying(to: frame), lightning: flash, stars: starField)
       previousFlash = flash
@@ -216,7 +217,7 @@ private final class Painter {
     let driftSnow = DriftingSnow(frame: frame, motion: motion)
     if let snow = driftSnow {
       snow.drawSummit(landscape: landscape, frame: frame, plot: snowPixel)
-      let lake = landscape.driftingIce(snow, frame: frame)
+      let lake = landscape.driftingIce(snow, frame: motion.applying(to: frame))
       let ice = Image(decorative: lake.image, scale: 1).interpolation(.none)
       ctx.draw(ice, in: CGRect(x: 0, y: shore, width: 688, height: height - shore))
     }
@@ -232,7 +233,9 @@ private final class Painter {
     }
     var chimney = ctx
     chimney.translateBy(x: 0, y: shore - 358)
-    smoke(&chimney, t, hour < 6 || hour >= 20 || w.rain + w.storm > 0.5)
+    smoke(
+      &chimney, t, hour < 6 || hour >= 20 || w.rain + w.storm > 0.5,
+      heat: Cabin.heat(at: frame.temperature))
     if w.drops > 0 {
       // Batch the rain into a handful of ink levels, keeping the pixel edges crisp.
       var paths = [Path](repeating: Path(), count: 8)
@@ -293,12 +296,15 @@ private final class Painter {
         Gradient(colors: [base.opacity(0), base]), startPoint: CGPoint(x: 0, y: height - 64),
         endPoint: CGPoint(x: 0, y: height)))
   }
-  private func smoke(_ ctx: inout GraphicsContext, _ t: Double, _ dark: Bool) {
+  private func smoke(_ ctx: inout GraphicsContext, _ t: Double, _ dark: Bool, heat: Double) {
+    guard heat > 0.02 else { return }
     let lean = motion.smokeLean
     let dither = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
     for j in 0..<8 {
       let i = Double(j)
       let age = wrap(motion.smokePhase + i / 8, 1)
+      let strength = heat * ease(0.35 + heat, heat * 0.65, age)
+      guard strength > 0.02 else { continue }
       let x = 525 + age * (lean + 11 * sin(t * 2.9 - age * 10)) + 4 * sin(t * 4 - age * 13)
       let y = 281 - age * (81 - abs(lean) * 0.38)
       let r = 4 + age * 10 + sin(age * 12 + i)
@@ -319,7 +325,8 @@ private final class Painter {
       ctx.fill(
         path,
         with: .color(
-          Color(hex: dark ? 0xa1c9df : 0xfff0ce).opacity((dark ? 0.75 : 0.72) * (1 - age * 0.58))))
+          Color(hex: dark ? 0xa1c9df : 0xfff0ce)
+            .opacity((dark ? 0.75 : 0.72) * (1 - age * 0.58) * strength)))
     }
   }
   private lazy var field: [Double] = {

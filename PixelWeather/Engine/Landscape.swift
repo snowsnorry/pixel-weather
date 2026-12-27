@@ -22,6 +22,7 @@ struct Landscape {
   private let art = Artwork.shared
   private let vegetation: Vegetation
   private let crystals: [SnowGlints.Site]
+  private let iceWindows: [Int]
   private let mat, bank, snow: [UInt8], base, turn, grain, edge, dust: [Double]
   private static let terrain = Artwork.data("Terrain", "bin")
   init(grid: SceneGrid = SceneGrid()) {
@@ -61,8 +62,10 @@ struct Landscape {
     // Sample snow on the mountain, roof and near banks. The blue ice
     // starts at shade 6 and should never twinkle like fresh powder.
     var sites = [SnowGlints.Site]()
+    var windows = [Int]()
     for i in (grid.extraSky * 276)..<winter.count {
       let x = i % 276, y = i / 276
+      if winter[i] == 11 { windows.append(i) }
       let mountain = m[i] == 1 && (3...4).contains(winter[i])
       let roof = m[i] == 8 && base[i] > 0.25
       let bank = y >= grid.shore && y < grid.height - 12 && (3...4).contains(winter[i])
@@ -72,6 +75,7 @@ struct Landscape {
       }
     }
     crystals = sites
+    iceWindows = windows
     grain = (0..<m.count).map { Double(Float(hashCell($0, 41) - 0.5)) }
     edge = (0..<276).map { x in
       var y = 0
@@ -108,6 +112,7 @@ struct Landscape {
       guard shade < 10 else { return }
       lake[i - start] = colors[3 + min(shade <= 5 ? 5 : 10, shade + steps)]
     }
+    Cabin(frame: frame)?.lightIce(&lake, indices: iceWindows, start: start, palette: colors)
     return Pixels(rgba: lake, sky: [])
   }
 
@@ -140,9 +145,8 @@ struct Landscape {
     let sto = sat(1 - w.clear - w.fog)
     let sky = w.clear + w.fog * 0.15
     let mist = max(w.fog, 0.15 * (h > 8.4 ? ease(8.4, 24, h) : 1 - ease(4.6, 6.4, h)))
-    let murk = w.fog * ease(8.4, 9.6, h) * (1 - ease(18.4, 20, h))
-    let lamp = sat(
-      1 - ease(5.8, 6.6, h) + ease(0.05, 0.9, max(w.drops, w.flakes, murk)) + ease(18.4, 19.2, h))
+    let murk = f.daytimeFog
+    let cabin = skyOnly ? nil : Cabin(frame: f)
     let lit = (1 - night) * (1 - sto * 0.85) * (1 - murk * 0.7)
     // Bring in the eastern light before the disk clears the horizon.
     // The scene clock reaches 6 at sunrise regardless of day length.
@@ -231,7 +235,14 @@ struct Landscape {
             * (b > 0.4 ? 2.1 : b > 0.27 ? 0.65 : 0)
         case 6: o = mix(b - max(0, lx) * 0.6 * lit - sto * 0.35, 1, dim)
         case 7: o = mix(b + max(0, lx) * 0.5 * lit - sto * 0.35, 0.8, dim)
-        case 9: o = mix(0.3, 3.2, lamp)
+        case 9:
+          let row = y - grid.extraSky
+          let light = cabin?.light(x: x, row: row) ?? f.lamp
+          o = mix(0.3, 3.2, light)
+          if cabin != nil && light > 0 {
+            let warm = row < 132 ? (255.0, 237.0, 171.0) : (255.0, 186.0, 87.0)
+            pixels[i] = tint(rgb[0], warm, light)
+          }
         default: o = ice && m == 8 && b > 0.25 ? (b < 0.36 ? 2.1 : 2.9) : b * mix(1, 0.6, night)
         }
         if murk > 0 {
@@ -333,7 +344,7 @@ struct Landscape {
     for i in tone.indices {
       let m = mat[i]
       let source = offsets.isEmpty ? i : i + Int(offsets[i])
-      if alpenglow != nil && pixels[i] != 0 { continue }
+      if pixels[i] != 0 { continue }
       if !skyOnly && ice && (i >= 276 * grid.shore || (m == 1 && snow[source] > 0)) {
         pixels[i] = rgb[3 + Int(snow[source])]
         continue
@@ -357,6 +368,10 @@ struct Landscape {
       } else {
         pixels[i] = rgb[min(3, k + ((v - Double(k) - 0.06) / 0.88 > threshold ? 1 : 0))]
       }
+    }
+    if ice, let cabin {
+      cabin.lightSnow(grid: grid, pixels: &pixels)
+      cabin.lightIce(&pixels, indices: iceWindows, start: 0, palette: rgb)
     }
     if let boat {
       boat.draw(frame: f, night: night, palette: rgb, pixels: &pixels)
@@ -592,9 +607,10 @@ extension Landscape {
         if let shadows, let projected {
           o -= 0.29 * shadows.sample(x: x, row: projected)
         }
-        // The reflection follows the same displaced sample as the ridge.
+        // The ridge and the windows follow the same displaced water sample.
         if accents[source] != 0 && glint > 0.55 && bank[i] == 0 {
-          accents[i] = accents[source]
+          accents[i] = mat[source] == 9
+            ? tint(accents[source], (38, 45, 59), 0.42) : accents[source]
         }
         o += gust * (glint - 0.56) * 1.55
         tone[i] = Double(Float(o))
@@ -648,13 +664,6 @@ struct BoatPose {
   // Keep the wood out of the lake's four-tone quantizer, especially where
   // the boat crosses the sun path.
   func draw(frame: Frame, night: Double, palette: [UInt32], pixels: inout [UInt32]) {
-    func tint(_ base: UInt32, _ rgb: (Double, Double, Double), _ weight: Double) -> UInt32 {
-      func channel(_ shift: Int, _ value: Double) -> UInt32 {
-        UInt32(mix(Double((base >> shift) & 255), value, weight).rounded()) << shift
-      }
-      return channel(0, rgb.0) | channel(8, rgb.1) | channel(16, rgb.2) | 0xff00_0000
-    }
-
     let h = frame.moment.scene
     let lamp = max(ease(6.6, 5.6, h), ease(19, 20.5, h))
     let daylight = (1 - night) * (0.65 + 0.35 * frame.weather.clear)

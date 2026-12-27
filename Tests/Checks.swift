@@ -48,6 +48,7 @@ struct Example: Decodable {
     checkAtmosphere()
     checkMorningMist()
     checkLakeside()
+    checkCabin()
     checkBoatLight()
     checkAlpenglow()
     checkMoonlight()
@@ -215,6 +216,69 @@ private func checkAtmosphere() {
 
   checkWind(frame)
   print("Verified moving cloud shadows, open sky, gust intervals, synchronization and calm")
+}
+
+private func checkCabin() {
+  let day = DebugScene.Preset.ice.scene.makeDay()
+  let evening = day.frame(at: 19)
+  let midnight = day.frame(at: 0)
+  let sunrise = day.sky.events.first { $0.kind == .rise }!
+  let sunset = day.sky.events.first { $0.kind == .set }!
+  func rooms(_ frame: Frame) -> [Bool] {
+    let cabin = Cabin(frame: frame)!
+    return [(187, 124), (185, 130), (200, 130), (213, 130)].map {
+      cabin.light(x: $0.0, row: $0.1) > 0.5
+    }
+  }
+  precondition(rooms(day.frame(at: 12)) == [false, false, false, false])
+  precondition(rooms(day.frame(at: day.position(sunset.time - 1500))) == [false, false, true, true])
+  precondition(rooms(evening) == [true, true, true, true])
+  precondition(rooms(day.frame(at: 22.5)) == [true, true, true, false])
+  precondition(rooms(midnight) == [false, false, true, false])
+  precondition(rooms(day.frame(at: day.position(sunrise.time))) == [false, true, true, false])
+  precondition(Cabin.heat(at: -10) == 1 && Cabin.heat(at: 27) == 0)
+  precondition(Cabin.heat(at: 5) > Cabin.heat(at: 17))
+
+  var shadow = [Int](), fire = Set<Int>(), motion = SceneMotion()
+  for tick in 0...710 {
+    motion.advance(to: Double(tick) / 10, frame: evening)
+    let cabin = Cabin(frame: motion.applying(to: evening))!
+    let power = cabin.light(x: 200, row: 134)
+    precondition((0.79...1).contains(power))
+    fire.insert(Int(power * 255))
+    for x in [185, 186, 188, 189] where cabin.light(x: x, row: 133) < 0.5 {
+      shadow.append(x)
+      precondition(cabin.light(x: x, row: 130) == 1)
+    }
+  }
+  precondition(fire.count > 15 && shadow.count < 40 && shadow.first == 185 && shadow.last == 189)
+
+  for grid in [SceneGrid(), SceneGrid(height: 427, header: 110)] {
+    let scene = Landscape(grid: grid)
+    var quiet = evening
+    quiet.localHour = 0
+    let on = scene.render(evening).rgba, off = scene.render(quiet).rgba
+    let shore = grid.shore * 276
+    let changed = on.indices.filter { on[$0] != off[$0] }
+    precondition(changed.contains { $0 / 276 == grid.shore - 2 })
+    precondition(changed.contains { $0 >= shore })
+    precondition(changed.allSatisfy { !(195...209).contains($0 % 276) })
+    precondition(scene.render(evening, skyOnly: true).rgba == scene.render(quiet, skyOnly: true).rgba)
+    quiet.wind = 12
+    var wind = SceneMotion()
+    wind.advance(to: 0.1, frame: quiet)
+    let drift = DriftingSnow(frame: quiet, motion: wind)!
+    let ice = scene.driftingIce(drift, frame: quiet).rgba
+    for i in changed where i >= shore { precondition(ice[i - shore] == off[i]) }
+
+    var water = evening
+    water.frozen = false
+    let lit = scene.render(water).rgba
+    water.localHour = 0
+    let dark = scene.render(water).rgba
+    precondition(lit[shore...] != dark[shore...])
+  }
+  print("Verified local cabin schedule, fire, shadow, smoke, snow and reflections")
 }
 
 private func checkMorningMist() {
@@ -1233,6 +1297,7 @@ func checkHours() throws {
     precondition(cached.temperatureRange(at: now) == low...5)
     precondition(cached.temperatureRange(at: hours.last!.time) == nil)
     let day = Day(cached, at: now)!
+    precondition(day.frame(at: 1.5).localHour == (date.contains("-03-") ? 2.5 : 1.5))
     precondition(day.position(now + 450) == 0.5 && day.samples.count == 24)
     precondition(day.samples[0].temperature == -7 && day.samples[1].wind == -5)
     precondition(day.frame(at: 1.5).weather.rain == 0.5)
