@@ -261,6 +261,16 @@ private final class Painter {
       }
     }
     if w.fog > 0 { fog(&ctx, m.scene, w.fog, shore, height) }
+    Fireflies.draw(grid: grid, frame: frame, time: t, speed: speed) { x, y, light in
+      let core = CGRect(x: Double(x) * cell, y: Double(y) * cell, width: cell, height: cell)
+      let style = FillStyle(antialiased: false)
+      if light > 0.45 {
+        var glow = Path(core.insetBy(dx: -cell, dy: 0))
+        glow.addRect(core.insetBy(dx: 0, dy: -cell))
+        ctx.fill(glow, with: .color(Color(hex: 0xffc333).opacity((light - 0.45) * 0.55)), style: style)
+      }
+      ctx.fill(Path(core), with: .color(Color(hex: 0xffed83).opacity(light)), style: style)
+    }
     if w.clear > 0 && (9...17).contains(hour) {
       var path = Path()
       for bird in 0...2 {

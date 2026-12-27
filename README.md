@@ -94,7 +94,7 @@ The app stores the latest forecast, timestamp, and location in a protected file 
 
 On a Mac with Xcode installed, run `Tests/check.sh` from the repository root. The Swift checks run offline and cover localization, time and unit formats, daylight saving transitions, forecast caching, widget location isolation and links, and the landscape renderer.
 
-The [reference data](Tests/Reference) includes 2,500 astronomical events for 2026 and ten frames from the original prototype. The tests compare every pixel, using [updated lake reflections](Tests/Reflections) for the water in four scenes. They write comparison images to `build/reference/` and leave the reference files unchanged.
+The [reference data](Tests/Reference) includes 2,500 astronomical events for 2026 and ten frames from the original prototype. The tests compare every pixel, using [updated boat and lake reflections](Tests/Reflections) for the seven scenes with open water. They write comparison images to `build/reference/` and leave the reference files unchanged.
 
 - Run `Tests/check.sh --icon` to regenerate the app icon and the in-app emblem from the summer scene.
 - Run `Tests/widgets.sh` to regenerate the widget comparison and render compact and wide examples in `build/`.

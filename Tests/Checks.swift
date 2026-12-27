@@ -24,10 +24,12 @@ func readPixels(_ path: String, height: Int) -> [UInt32] {
   return rows
 }
 
-// Only the lit, unfrozen lake differs from the archived design. Keep the
-// original comparison everywhere else and use native snapshots for those rows.
+// Compare the native boat and reflections on open water while keeping
+// the original prototype as the reference for land, sky and ice.
 func referencePixels(_ original: [UInt32], for name: String) -> [UInt32] {
-  guard ["day", "night", "sunset", "fog"].contains(name) else { return original }
+  guard ["day", "night", "sunset", "fog", "cloud", "rain", "storm"].contains(name) else {
+    return original
+  }
   let rows = readPixels("Tests/Reflections/\(name).png", height: 74)
   return original.dropLast(rows.count) + rows
 }
@@ -44,6 +46,8 @@ struct Example: Decodable {
     try checkHours()
     try checkDebugScene()
     checkAtmosphere()
+    checkLakeside()
+    checkBoatLight()
     checkAlpenglow()
     checkMoonlight()
     checkStars()
@@ -209,6 +213,110 @@ private func checkAtmosphere() {
 
   checkWind(frame)
   print("Verified moving cloud shadows, open sky, gust intervals, synchronization and calm")
+}
+
+private func checkLakeside() {
+  let day = DebugScene.Preset.milkyWay.scene.makeDay()
+  var warm = day.frame(at: 0)
+  warm.temperature = 22
+  for grid in [SceneGrid(), SceneGrid(height: 427, header: 110)] {
+    func lights(_ frame: Frame, _ time: Double) -> [Int: Double] {
+      var result = [Int: Double]()
+      let speed = hypot(frame.wind, frame.towardViewer)
+      Fireflies.draw(grid: grid, frame: frame, time: time, speed: speed) { x, y, power in
+        precondition((1...274).contains(x) && (x < 65 || x > 220))
+        precondition(y > grid.shore && y < grid.height - 20 && (0...1).contains(power))
+        result[y * 276 + x] = power
+      }
+      return result
+    }
+    let first = lights(warm, 1)
+    precondition(!first.isEmpty && first == lights(warm, 1) && lights(warm, 0).isEmpty)
+    precondition(first.keys.sorted() != lights(warm, 3).keys.sorted())
+    var cold = warm, ice = warm, wet = warm, windy = warm
+    cold.temperature = 16
+    ice.frozen = true
+    wet.weather = Blend(rain: 1, drops: 1)
+    windy.towardViewer = 5
+    for off in [cold, ice, wet, windy, day.frame(at: 12)] {
+      precondition(lights(off, 1).isEmpty)
+    }
+
+    var frame = warm
+    var tilts = Set<Int>(), positions = Set<Int>()
+    for step in 0...200 {
+      frame.wave = Double(step) / 10
+      let boat = BoatPose(frame: frame, grid: grid, wind: 0)
+      positions.insert(boat.x)
+      tilts.insert(boat.top(0) - boat.top(25))
+      for k in 1...25 { precondition(abs(boat.top(k) - boat.top(k - 1)) <= 1) }
+      precondition(boat.top(12) > grid.shore + 12 && boat.top(12) < grid.shore + 20)
+    }
+    precondition(positions == [101, 102, 103] && tilts.min()! < 0 && tilts.max()! > 0)
+
+    let landscape = Landscape(grid: grid)
+    let sunset = DebugScene.Preset.golden.scene
+    let frameAtSunset = sunset.makeDay().frame(at: sunset.hour)
+    var unlit = frameAtSunset
+    unlit.moment.observer = nil
+    let original = landscape.render(unlit), lit = landscape.render(frameAtSunset)
+    precondition(lit.sky == original.sky)
+    let changed = lit.sky.indices.filter { lit.rgba[$0] != original.rgba[$0] }
+    precondition(!changed.isEmpty && changed.allSatisfy { !lit.sky[$0] })
+    precondition(changed.contains { lit.rgba[$0] > original.rgba[$0] })
+    var moon = DebugScene.Preset.moon.scene.makeDay().frame(at: 0)
+    moon.weather = Blend(clear: 0.65, cloud: 0.35)
+    let bright = landscape.render(moon)
+    moon.phase = 0
+    let dark = landscape.render(moon)
+    precondition(dark.sky.indices.filter { dark.sky[$0] && !bright.sky[$0] }.count > 300)
+  }
+  print("Verified firefly visibility, boat movement, solar rims and moonlit clouds")
+}
+
+private func checkBoatLight() {
+  let grid = SceneGrid()
+  let day = DebugScene.Preset.moon.scene.makeDay()
+  let noon = day.frame(at: 12), midnight = day.frame(at: 0)
+  let water: UInt32 = 0xff402010
+  func render(_ frame: Frame, night: Double) -> (lamp: UInt32, reflection: [UInt32]) {
+    let boat = BoatPose(frame: frame, grid: grid, wind: 0)
+    var pixels = [UInt32](repeating: water, count: grid.height * 276)
+    let colors = Artwork.shared.palette(
+      moment: frame.moment, weather: frame.weather, night: night, ice: false).colors
+    boat.draw(frame: frame, night: night, palette: colors, pixels: &pixels)
+    // The lamp fits into the original 26 x 6 sprite.
+    let sprite = Artwork.shared.boat
+    precondition(sprite.count == 6 && sprite.allSatisfy { $0.count == 26 })
+    for (row, line) in sprite.enumerated() {
+      for (k, part) in line.enumerated() {
+        let i = (boat.top(k) + row) * 276 + boat.x + k
+        let lamp = night > 0 && row < 2 && (19...20).contains(k)
+        precondition((pixels[i] != water) == (part != "." || lamp))
+      }
+    }
+    let center = boat.top(12) * 276 + boat.x + 12
+    let rim = pixels[center + 2 * 276], keel = pixels[center + 5 * 276]
+    precondition(Int(rim & 255) - Int(keel & 255) > 100)
+    let lamp = boat.top(19) * 276 + boat.x + 19
+    var rows = [UInt32]()
+    for d in 6..<16 {
+      let i = lamp + d * 276
+      rows.append(contentsOf: pixels[(i - 2)...(i + 4)])
+    }
+    return (pixels[lamp], rows)
+  }
+  let unlit = render(noon, night: 0)
+  precondition(unlit.reflection.allSatisfy { $0 == water })
+  let lit = render(midnight, night: 1)
+  precondition(lit.lamp != unlit.lamp && lit.lamp & 255 == 255)
+  let sparks = lit.reflection.filter { $0 != water }
+  precondition(!sparks.isEmpty && sparks.count < 30)
+  precondition(sparks.allSatisfy { ($0 & 255) > (($0 >> 8) & 255) })
+  var shifted = midnight
+  shifted.wave = 0.6
+  precondition(render(shifted, night: 1).reflection != lit.reflection)
+  print("Verified boat silhouette, rim contrast, lantern and broken reflection")
 }
 
 private func checkAlpenglow() {

@@ -240,7 +240,9 @@ struct Landscape {
         tone[i] = Double(Float(o))
       }
     }
-    let shadows = clouds(f, &tone, &open, mat, l[8], lx, sto, night, murk, sun: sun, skyOnly: skyOnly)
+    let shadows = clouds(
+      f, &tone, &open, mat, l[8], lx, sto, night, murk, sun: sun, moon: moon, halo: halo,
+      skyOnly: skyOnly)
     if let shadows {
       for y in 0..<rows {
         let row = shadows.row(at: unit(y))
@@ -320,8 +322,9 @@ struct Landscape {
     if !skyOnly {
       lightning?.illuminate(&tone, materials: mat, grid: grid)
     }
+    var boat: BoatPose?
     if !skyOnly && !ice {
-      water(f, &tone, l[1], l[0], night, sto, lightX, shine * l[10], shadows, &pixels)
+      boat = water(f, &tone, l[1], l[0], night, lightX, shine * l[10], shadows, &pixels)
     }
     for disk in disks { tone[disk.index] = disk.tone }
     for i in tone.indices {
@@ -352,7 +355,8 @@ struct Landscape {
         pixels[i] = rgb[min(3, k + ((v - Double(k) - 0.06) / 0.88 > threshold ? 1 : 0))]
       }
     }
-    if !skyOnly && !ice {
+    if let boat {
+      boat.draw(frame: f, night: night, palette: rgb, pixels: &pixels)
       vegetation.drawReeds(f.gust, ink: rgb[0], pixels: &pixels)
     }
     return Pixels(rgba: pixels, sky: open, snowGlints: snowGlints)
@@ -362,18 +366,29 @@ struct Landscape {
 extension Landscape {
   private func clouds(
     _ f: Frame, _ t: inout [Double], _ open: inout [Bool], _ mat: [UInt8], _ cloud: Double, _ lx: Double,
-    _ sto: Double, _ night: Double, _ murk: Double, sun: SkyDisk, skyOnly: Bool
+    _ sto: Double, _ night: Double, _ murk: Double, sun: SkyDisk, moon: SkyDisk, halo: Double,
+    skyOnly: Bool
   ) -> CloudShadow? {
     let rows = open.count / 276
     let h = f.moment.scene
     let times: [Double] = [0, 6, 8, 10, 12, 14, 17, 19.5, 21, 24]
     let weights: [Double] = [0, 0.2, 0.4, 0.85, 1, 1, 0.9, 0.75, 0.12, 0]
     let j = times.dropFirst().firstIndex(where: { $0 >= h }) ?? 9
-    let fair =
-      mix(weights[j - 1], weights[j], ease(times[j - 1], times[j], h)) * (1 - ease(0.55, 1, sto))
-      * (1 - murk)
+    let daylight = mix(weights[j - 1], weights[j], ease(times[j - 1], times[j], h))
+    // At night only forecast clouds catch moonlight. The halo already
+    // accounts for lunar phase, altitude near the horizon and sky clarity.
+    let moonlight = halo * ease(0, 0.32, f.weather.cloud)
+    let fair = max(daylight, 0.92 * moonlight) * (1 - ease(0.55, 1, sto)) * (1 - murk)
+    let direct = f.moment.observer.map {
+      ease(0, 3, $0.sunAltitude) * (1 - 0.45 * ease(8, 48, $0.sunAltitude))
+    } ?? 0
+    let solar = direct * sun.alpha * ease(0, 0.55, f.weather.clear)
+    let light = solar >= moonlight ? sun : moon
+    let strength = max(solar, moonlight)
+    let rimTone = solar >= moonlight ? 3.1 : 2.15
     var shadows = skyOnly ? nil : CloudShadow(sun: sun, weather: f.weather, grid: grid, fair: fair)
     if fair > 0.01 {
+      var slices = [(x: Double, dy: Double, radius: Double)]()
       for c in art.clouds {
         let ox = wrap(c.x + (h - 13) * c.drift + f.drift * 0.25 + 40, 218) - 40
         let x0 = max(0, Int(floor((ox - 25 * c.s) * 2)))
@@ -387,22 +402,38 @@ extension Landscape {
         let depth = f.depthDrift * 0.035
         let rise = 2 * (sin(c.seed + depth) - sin(c.seed))
         let center = c.y + Double(grid.extraSky) * (0.46 + (c.y - 45) * 0.006) - rise
+        let dx = light.x - ox, dy = light.y - (center - 6 * c.s)
+        let distance = max(1, hypot(dx, dy))
+        let lightX = dx / distance, lightY = dy / distance
+        let backlight = ease(30 * c.s, 8 * c.s, distance)
         let top = max(0, Int((center - 18 * c.s) * 2))
         guard top < rows else { continue }
         for y in top...min(rows - 1, Int(center * 2)) {
           let ly = unit(y) - center
+          // Only intersecting puffs can shade this scanline. Reuse their
+          // normalized vertical coordinates across the entire row.
+          slices.removeAll(keepingCapacity: true)
+          for puff in c.puffs {
+            let dy = (ly - puff[1]) / puff[2]
+            if abs(dy) < 1 { slices.append((puff[0], dy, puff[2])) }
+          }
+          if slices.isEmpty { continue }
+          let underside = ease(-1.1, -0.2, ly) * max(0, lightY)
           for x in x0...x1 where skyOnly || mat[y * 276 + x] == 0 {
             let i = y * 276 + x
             let px = unit(x) - ox
             var best = 0.0
             var shade = 0.0
-            for p in c.puffs {
-              let dx = (px - p[0]) / p[2]
-              let dy = (ly - p[1]) / p[2]
+            var facing = 0.0, radius = 0.0
+            for p in slices {
+              let dx = (px - p.x) / p.radius
+              let dy = p.dy
               let q = 1 - dx * dx - dy * dy
               if q > best {
                 best = q
                 shade = -dy * 0.62 + dx * lx * 0.55
+                facing = dx * lightX + dy * lightY
+                radius = p.radius
               }
             }
             if best <= 0 || fair * (0.35 + min(1, best * 2.2)) < art.screen(x + 5, y + 3) {
@@ -411,7 +442,17 @@ extension Landscape {
             let under = ease(-5 * c.s, 0.5, ly) * mix(0.95, 0.35, sto)
             let wisp = (fbm(px / 2.6 + c.seed, ly / 1.5 + depth) - 0.5) * 0.7
             open[i] = false
-            t[i] = Double(Float(min(3.1, max(0, cloud - 0.9 * sto + shade * 0.75 + wisp - under))))
+            var tone = cloud - 0.9 * sto + shade * 0.75 + wisp - under
+            // Near a puff's outline, radius * (1 - r²) approximates the
+            // inset in source pixels. Use only the outer union of the puffs.
+            if strength > 0 {
+              let edge = ease(2.1, 0.65, best * radius)
+              let lit = mix(ease(-0.32, 0.65, facing), 1, backlight)
+              let rim = max(edge * lit, underside * sat(0.82 + wisp * 2)) * strength
+              tone -= 0.36 * solar * (1 - edge)
+              tone = mix(tone, rimTone, rim)
+            }
+            t[i] = Double(Float(min(3.1, max(0, tone))))
           }
         }
       }
@@ -458,9 +499,9 @@ extension Landscape {
 
   private func water(
     _ f: Frame, _ tone: inout [Double], _ horizon: Double, _ top: Double, _ night: Double,
-    _ sto: Double, _ lightX: Double, _ light: Double, _ shadows: CloudShadow?,
+    _ lightX: Double, _ light: Double, _ shadows: CloudShadow?,
     _ accents: inout [UInt32]
-  ) {
+  ) -> BoatPose {
     let wind = min(1, hypot(f.wind, f.towardViewer) / 14)
     let t = f.wave
     let rain = f.weather.drops
@@ -518,24 +559,106 @@ extension Landscape {
         tone[i] = Double(Float(o))
       }
     }
-    let lift = f.gust.at(x: 0.41, row: 20 / Double(grid.lake))
-    let by = grid.shore + 16 + (max(rain, wind) > 0.4 && sin(t * 5.235) > 0 ? 1 : 0)
-      - Int((1.6 * lift).rounded())
-    let wood = mix(2.9, 1.5, max(night, sto * 0.6))
-    let parts: [Character: Double] = [
-      "h": wood, "m": wood * 0.55, "s": wood * 0.75, "k": 0.2, "L": mix(2.6, 1.3, night),
-      "R": mix(2.6, 1.3, night),
-    ]
-    for (j, line) in art.boat.enumerated() {
-      for (k, ch) in line.enumerated() {
-        if let toneValue = parts[ch] { tone[(by + j) * 276 + 102 + k] = Double(Float(toneValue)) }
-      }
-    }
+    let boat = BoatPose(frame: f, grid: grid, wind: wind)
     for j in 0..<3 {
       for k in (4 + j)..<(22 - j) where j < 2 || k % 3 != 0 {
         let sway = Int((sin(t * 5.235 + Double(k) * 0.5 + Double(j)) * 1.2).rounded())
-        let i = (by + 6 + j) * 276 + 102 + k + sway
+        let i = (boat.top(k) + 6 + j) * 276 + boat.x + k + sway
         tone[i] = min(tone[i], Double(Float(0.5 + Double(j) * 0.3)))
+      }
+    }
+    // Two short, broken crests spread out from the hull as a gust passes.
+    if boat.lift > 0.25 {
+      for side in [-1, 1] {
+        let k = side < 0 ? 2 : 23
+        for d in 1...7 where d != 5 {
+          let i = (boat.top(k) + 5 + d / 5) * 276 + boat.x + k + side * d
+          tone[i] += (boat.lift - 0.25) * (1.3 - Double(d) * 0.12)
+        }
+      }
+    }
+    return boat
+  }
+}
+
+// A moored boat follows the slower swell. Shift whole columns so the gunwale
+// and its reflection tilt together without resampling the pixel art.
+struct BoatPose {
+  let x: Int
+  let lift: Double
+  private let y: Double
+  private let pitch: Double
+
+  init(frame: Frame, grid: SceneGrid, wind: Double) {
+    let t = frame.wave
+    lift = frame.gust.at(x: 0.41, row: 20 / Double(grid.lake))
+    let chop = max(frame.weather.drops, wind)
+    let drift = (1.2 + wind) * sin(t * 0.63) + 0.6 * tanh(frame.wind / 5) * lift
+    x = 102 + Int(drift.rounded())
+    let swell = (0.56 + 0.4 * chop) * sin(t * 2.618)
+    y = Double(grid.shore + 16) + swell - 1.2 * lift
+    pitch = (0.68 + 0.36 * chop + 0.26 * lift) * sin(t * 1.86)
+  }
+
+  func top(_ column: Int) -> Int {
+    Int((y + pitch * (Double(column) - 12.5) / 12.5).rounded())
+  }
+
+  // Keep the wood out of the lake's four-tone quantizer, especially where
+  // the boat crosses the sun path.
+  func draw(frame: Frame, night: Double, palette: [UInt32], pixels: inout [UInt32]) {
+    func tint(_ base: UInt32, _ rgb: (Double, Double, Double), _ weight: Double) -> UInt32 {
+      func channel(_ shift: Int, _ value: Double) -> UInt32 {
+        UInt32(mix(Double((base >> shift) & 255), value, weight).rounded()) << shift
+      }
+      return channel(0, rgb.0) | channel(8, rgb.1) | channel(16, rgb.2) | 0xff00_0000
+    }
+
+    let h = frame.moment.scene
+    let lamp = max(ease(6.6, 5.6, h), ease(19, 20.5, h))
+    let daylight = (1 - night) * (0.65 + 0.35 * frame.weather.clear)
+    // Keep the gunwale below the brightest water highlights even at noon.
+    let rim = tint(palette[3], (100, 101, 104), 0.85 - 0.44 * daylight)
+    let plank = tint(palette[0], (180, 95, 48), 0.32 + 0.4 * daylight)
+    let edge = tint(palette[0], (65, 34, 30), 0.35 + 0.32 * daylight)
+    let keel = tint(palette[0], (15, 17, 26), 0.34)
+    let glow = tint(rim, (243, 145, 58), 0.65 * lamp)
+    let lantern = 19
+    for (row, line) in Artwork.shared.boat.enumerated() {
+      for (k, part) in line.enumerated() {
+        let color: UInt32
+        switch part {
+        case "L", "R": color = row == 0 ? rim : plank
+        case "h" where row == 4: color = edge
+        case "h": color = (lantern - 1...lantern + 2).contains(k) ? glow : rim
+        case "m": color = plank
+        case "s": color = edge
+        case "k": color = keel
+        default: continue
+        }
+        pixels[(top(k) + row) * 276 + x + k] = color
+      }
+    }
+
+    guard lamp > 0 else { return }
+    // Set the lantern just inside the bow. Anchor both columns to the
+    // gunwale, even when it steps up a pixel on a passing wave.
+    for k in lantern...lantern + 1 {
+      let i = top(k) * 276 + x + k
+      pixels[i] = tint(pixels[i], (255, 250, 182), lamp)
+      pixels[i + 276] = tint(pixels[i + 276], (255, 179, 55), lamp)
+    }
+    // Break the reflected light into short strokes on the same swell as
+    // the hull's shadow. Each stroke blends with the water underneath.
+    for d in 0..<10 {
+      let phase = frame.wave * 5.235 + Double(d) * 2.4
+      let crest = 0.5 + 0.5 * sin(phase)
+      let power = lamp * (0.92 - 0.065 * Double(d)) * crest
+      guard power > 0.14 else { continue }
+      let offset = Int((sin(phase * 0.5) * (0.7 + Double(d) * 0.12)).rounded())
+      let start = (top(lantern) + 6 + d) * 276 + x + lantern + offset
+      for i in start..<(start + (crest > 0.75 ? 3 : 2)) {
+        pixels[i] = tint(pixels[i], (255, 179, 68), power)
       }
     }
   }

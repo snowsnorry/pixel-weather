@@ -100,9 +100,26 @@ func checkSeasons() {
     let h = moment.scene
     let night = 1 - ease(4.6, 6.4, h) * (1 - ease(19.4, 21, h))
     let colors = Artwork.shared.palette(moment: moment, weather: weather, night: night, ice: frozen).0
-    precondition(pixels.count == size && Set(pixels).isSubset(of: Set(colors)))
+    precondition(pixels.count == size)
+    let palette = Set(colors)
     if frozen {
+      precondition(Set(pixels).isSubset(of: palette))
       precondition(pixels.suffix(lakeSize).elementsEqual(mask.map { colors[3 + Int($0)] }))
+    } else {
+      // Only the wooden hull, lamp and its narrow reflection may introduce
+      // colors outside the terrain palette. Follow the moving sprite.
+      let boat = BoatPose(frame: frame, grid: landscape.grid, wind: 0.5)
+      let sprite = Artwork.shared.boat.map(Array.init)
+      let reflection = boat.top(19) + 6
+      let lamp = h < 6.6 || h > 19
+      for i in pixels.indices where !palette.contains(pixels[i]) {
+        let k = i % 276 - boat.x, y = i / 276
+        if lamp && (17...23).contains(k) && (reflection..<reflection + 10).contains(y) { continue }
+        precondition((0..<26).contains(k))
+        let row = y - boat.top(k)
+        precondition((0..<6).contains(row))
+        precondition(sprite[row][k] != "." || (lamp && row < 2 && (19...20).contains(k)))
+      }
     }
     return pixels
   }
