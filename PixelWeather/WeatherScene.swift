@@ -151,7 +151,7 @@ private final class Painter {
       motion.advance(to: time, frame: frame)
     }
     if time == 0 { printTime = -1 }
-    let elapsed = motion.elapsed, wind = motion.wind, drift = motion.drift
+    let elapsed = motion.elapsed, drift = motion.drift
     let m = frame.moment
     let w = frame.weather
     let flash = Lightning(time: elapsed, storm: w.storm)
@@ -207,34 +207,26 @@ private final class Painter {
     var chimney = ctx
     chimney.translateBy(x: 0, y: shore - 358)
     smoke(&chimney, t, hour < 6 || hour >= 20 || w.rain + w.storm > 0.5)
-    let slope = 0.65 * tanh(wind / 8)
-    let density = min(Double(points.count), 205 * height / 544)
-    for (i, particle) in points.prefix(Int(ceil(density * max(w.drops, w.flakes)))).enumerated() {
-      let (a, b, c, d) = particle
-      let rain = sat((density * w.drops - Double(i)) / 6)
-      let snow = sat((density * w.flakes - Double(i)) / 6)
-      if rain > 0 {
-        let distance = (shore + d * (height - shore - 34)) / 0.93
-        let z = wrap(t * (330 + c * 300) / distance + b, 1)
-        let x = wrap(a * 688 + slope * z * distance, 688).rounded()
-        let y = (z * distance).rounded()
-        var path = Path()
-        if z < 0.93 {
-          for j in 0..<Int(ceil(3 + c * 10)) {
-            path.addRect(
-              CGRect(
-                x: x + (slope * Double(j) * 2).rounded(), y: y + Double(j * 2), width: 2, height: 3)
-            )
-          }
-        } else if !frame.frozen {
-          let r = ((z - 0.93) * 210).rounded()
-          let top = (distance * 0.93).rounded()
-          path.addRect(CGRect(x: x - r, y: top, width: r, height: 2))
-          path.addRect(CGRect(x: x + 4, y: top, width: r, height: 2))
-          path.addRect(CGRect(x: x - r + 4, y: top + 3, width: 2 * r - 4, height: 2))
+    if w.drops > 0 {
+      // Batch the rain into a handful of ink levels, keeping the pixel edges crisp.
+      var paths = [Path](repeating: Path(), count: 8)
+      Rain(grid: grid, frame: frame, motion: motion).draw(points: points) { x, y, width, opacity in
+        let level = Int((opacity * 8).rounded())
+        if level > 0 {
+          let rect = CGRect(
+            x: Double(x) * cell, y: Double(y) * cell, width: Double(width) * cell, height: cell)
+          paths[level - 1].addRect(rect)
         }
-        ctx.fill(path, with: .color(Color(hex: 0xe1f3eb).opacity((0.28 + c * 0.58) * rain)))
       }
+      for (i, path) in paths.enumerated() where !path.isEmpty {
+        let ink = Color(hex: 0xe1f3eb).opacity(Double(i + 1) / 8)
+        ctx.fill(path, with: .color(ink), style: FillStyle(antialiased: false))
+      }
+    }
+    let density = min(Double(points.count), 205 * height / 544)
+    for (i, particle) in points.prefix(Int(ceil(density * w.flakes))).enumerated() {
+      let (a, b, c, d) = particle
+      let snow = sat((density * w.flakes - Double(i)) / 6)
       if snow > 0 {
         let y = wrap(b + t * (36 + c * 67) / height, 1)
         let s = (2 + 4 * c).rounded()

@@ -48,6 +48,7 @@ struct Example: Decodable {
     checkMoonlight()
     checkLightning()
     checkSceneEvents()
+    checkRain()
     checkDriftingSnow()
     checkSnowGlints()
     checkVegetation()
@@ -403,6 +404,69 @@ private func checkSceneEvents() {
     }
   }
   print("Verified meteor visibility, fish jumps, ripples and weather restrictions")
+}
+
+private func checkRain() {
+  var frame = DebugScene.Preset.summer.scene.makeDay().frame(at: 12)
+  frame.weather = Blend(rain: 1, drops: 0.1)
+  for grid in [SceneGrid(), SceneGrid(height: 427, header: 110)] {
+    // Follow one drop to its first impact, then reverse the wind.
+    func track(depth: Double, x: Int = 150) -> (width: Int, brightness: Double) {
+      let point = ((Double(x) + 0.5) / 276, 0.1, 0.7, depth)
+      var motion = SceneMotion()
+      var radius = 0, brightness = 0.0
+      var lastHead = (x: 0, y: 0)
+      for tick in 0...360 {
+        frame.wind = radius == 0 ? 9 : -9
+        motion.advance(to: Double(tick) / 120, frame: frame)
+        var falling = [(Int, Int)]()
+        var ice = frame
+        ice.frozen = true
+        Rain(grid: grid, frame: ice, motion: motion).draw(points: [point]) { x, y, width, _ in
+          precondition(width == 1)
+          falling.append((x, y))
+        }
+        if let head = falling.first {
+          if radius > 0 || head.1 < lastHead.y { break }
+          lastHead = head
+          continue
+        }
+        var edges = [Int]()
+        Rain(grid: grid, frame: frame, motion: motion).draw(points: [point]) { px, py, width, light in
+          precondition(width > 0 && (0...1).contains(light))
+          precondition(abs(py - lastHead.y) <= 4 && (grid.shore..<grid.height).contains(py))
+          edges.append(contentsOf: [px, px + width - 1])
+          brightness = max(brightness, light)
+        }
+        if edges.isEmpty { break }
+        precondition(abs(lastHead.x - x) <= 2 && edges.min()! + edges.max()! == 2 * x)
+        let r = edges.max()! - x
+        precondition(r >= radius)
+        radius = r
+      }
+      return (radius * 2, brightness)
+    }
+    let near = track(depth: 0.89)
+    let far = track(depth: 0.05)
+    precondition(near.width > far.width && far.width > 0 && near.brightness > far.brightness)
+    precondition(track(depth: 0.95, x: 15).width == 0)
+    precondition(track(depth: 12 / Double(grid.lake - 26), x: 113).width == 0)
+
+    let points = (0..<768).map { (hashCell($0, 0), hashCell($0, 1), hashCell($0, 2), hashCell($0, 3)) }
+    func streaks(_ amount: Double) -> Int {
+      var sample = frame
+      sample.weather.drops = amount
+      var count = 0
+      Rain(grid: grid, frame: sample, motion: SceneMotion()).draw(points: points) { x, y, width, a in
+        precondition(x >= 0 && width > 0 && x + width <= 276 && (0..<grid.height).contains(y))
+        precondition((0...1).contains(a))
+        if y < grid.shore - 14 { count += 1 }
+      }
+      return count
+    }
+    precondition(streaks(0) == 0 && streaks(0.1) > 0 && streaks(1) > streaks(0.1))
+  }
+  print("Verified rain depth, fixed impacts, wind reversal, ice and shoreline clearance")
 }
 
 private func checkDriftingSnow() {
