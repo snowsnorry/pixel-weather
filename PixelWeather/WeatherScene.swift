@@ -121,6 +121,7 @@ private final class Painter {
   private var landscape: Landscape?
   private var previous: Frame?, image: Image?, visible = [Bool]()
   private var previousFlash: Lightning?
+  private var snowGlints: SnowGlints?
   private let eventSeed = Int.random(in: 0...1_000_000)
   private var seed = 59
   private func random() -> Double {
@@ -162,6 +163,7 @@ private final class Painter {
       previousFlash = flash
       image = Image(decorative: p.image, scale: 1).interpolation(.none)
       visible = p.sky
+      snowGlints = p.snowGlints
       previous = frame
       printTime = elapsed
     }
@@ -183,10 +185,16 @@ private final class Painter {
         ctx.fill(path, with: .color(Color(hex: 0xfff6d5).opacity(w.clear * (p - 0.6) * 2.5)))
       }
     }
-    if let snow = DriftingSnow(frame: frame, motion: motion) {
+    let driftSnow = DriftingSnow(frame: frame, motion: motion)
+    if let snow = driftSnow {
       let lake = landscape.driftingIce(snow, frame: frame)
       let ice = Image(decorative: lake.image, scale: 1).interpolation(.none)
       ctx.draw(ice, in: CGRect(x: 0, y: shore, width: 688, height: height - shore))
+    }
+    let speed = hypot(frame.wind, frame.towardViewer)
+    snowGlints?.draw(time: t, windSpeed: speed, drift: driftSnow) { x, y, opacity in
+      let rect = CGRect(x: Double(x) * cell, y: Double(y) * cell, width: cell, height: cell)
+      ctx.fill(Path(rect), with: .color(.white.opacity(opacity)), style: FillStyle(antialiased: false))
     }
     if let event = SceneEvent(time: t, frame: frame, seed: eventSeed) {
       let light = Color(hex: 0xfff6d5)

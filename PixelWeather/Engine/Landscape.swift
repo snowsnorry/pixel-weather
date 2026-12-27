@@ -21,6 +21,7 @@ struct Landscape {
   let grid: SceneGrid
   private let art = Artwork.shared
   private let vegetation: Vegetation
+  private let crystals: [SnowGlints.Site]
   private let mat, bank, snow: [UInt8], base, turn, grain, edge, galaxy: [Double]
   private static let terrain = Artwork.data("Terrain", "bin")
   init(grid: SceneGrid = SceneGrid()) {
@@ -57,6 +58,20 @@ struct Landscape {
     }
     base = floats(3)
     turn = floats(7)
+    // Sample snow on the mountain, roof and near banks. The blue ice
+    // starts at shade 6 and should never twinkle like fresh powder.
+    var sites = [SnowGlints.Site]()
+    for i in (grid.extraSky * 276)..<winter.count {
+      let x = i % 276, y = i / 276
+      let mountain = m[i] == 1 && (3...4).contains(winter[i])
+      let roof = m[i] == 8 && base[i] > 0.25
+      let bank = y >= grid.shore && y < grid.height - 12 && (3...4).contains(winter[i])
+        && (2...273).contains(x)
+      if mountain || roof || bank {
+        sites.append(.init(x: x, y: y, slope: mountain ? turn[i] : 0))
+      }
+    }
+    crystals = sites
     grain = (0..<m.count).map { Double(Float(hashCell($0, 41) - 0.5)) }
     edge = (0..<276).map { x in
       var y = 0
@@ -238,6 +253,7 @@ struct Landscape {
     }
     var shine = 0.0
     var lightX = 0.0
+    var snowGlints: SnowGlints?
     // Let the water sample the sky behind each disk. The light path below
     // already accounts for the visible part of the sun or moon.
     var disks = [(index: Int, tone: Double)]()
@@ -267,6 +283,14 @@ struct Landscape {
         }
       }
       let amount = count * a / (4 * .pi * r * r)
+      if !lunar && ice && !skyOnly {
+        // Only the visible part of the solar disk supplies direct light.
+        let direct = ease(0.18, 0.9, amount) * ease(6, 7.5, h) * ease(20.5, 18.5, h)
+        if direct > 0.1 {
+          snowGlints = SnowGlints(
+            sites: crystals, grid: grid, sunlight: direct, direction: lx, shadows: shadows)
+        }
+      }
       if amount > shine {
         shine = amount
         lightX = body.x
@@ -310,7 +334,7 @@ struct Landscape {
     if !skyOnly && !ice {
       vegetation.drawReeds(f.gust, ink: rgb[0], pixels: &pixels)
     }
-    return Pixels(rgba: pixels, sky: open)
+    return Pixels(rgba: pixels, sky: open, snowGlints: snowGlints)
   }
 }
 

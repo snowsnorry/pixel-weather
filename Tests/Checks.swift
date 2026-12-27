@@ -49,6 +49,7 @@ struct Example: Decodable {
     checkLightning()
     checkSceneEvents()
     checkDriftingSnow()
+    checkSnowGlints()
     checkVegetation()
     checkEventDays()
     checkDaylightSummary()
@@ -477,6 +478,86 @@ private func checkDriftingSnow() {
     precondition(counts.min() == 0 && counts.max()! > 100)
   }
   print("Verified drifting snow on cold ice, gusts and wind direction across both axes")
+}
+
+private func checkSnowGlints() {
+  let scene = DebugScene.Preset.ice.scene
+  let day = scene.makeDay()
+  let noon = day.frame(at: scene.hour)
+  let terrain = Artwork.data("Terrain", "bin")
+  for grid in [SceneGrid(), SceneGrid(height: 422, header: 110)] {
+    let landscape = Landscape(grid: grid)
+    var summer = noon, hidden = noon, grey = noon, broken = noon
+    summer.frozen = false
+    hidden.moment.solar?.opacity = 0
+    grey.weather = Blend(cloud: 1)
+    broken.weather = Blend(clear: 0.6, cloud: 0.4)
+    for frame in [summer, hidden, grey, day.frame(at: 0)] {
+      precondition(landscape.render(frame).snowGlints == nil)
+    }
+    precondition(Landscape.card.render(noon, skyOnly: true).snowGlints == nil)
+    let glints = landscape.render(noon).snowGlints!
+    let dim = landscape.render(broken).snowGlints!
+    precondition(dim.sunlight < glints.sunlight && dim.shadows != nil)
+    var mountain = false, bank = false, roof = false
+    for site in glints.sites {
+      let row = site.y >= grid.shore
+        ? 142 + (site.y - grid.shore) * 74 / grid.lake : site.y - grid.extraSky
+      let index = row * 276 + site.x
+      if row >= 142 {
+        bank = true
+      } else if terrain[index] == 8 {
+        roof = true
+        continue
+      } else {
+        precondition(terrain[index] == 1)
+        mountain = true
+      }
+      precondition((3...4).contains(terrain[276 * 216 * 2 + index]))
+    }
+    precondition(mountain && bank && roof)
+    func highlights(_ time: Double, speed: Double = 0, drift: DriftingSnow? = nil) -> [Int: Double] {
+      var pixels = [Int: Double]()
+      glints.draw(time: time, windSpeed: speed, drift: drift) { x, y, opacity in
+        precondition((0..<276).contains(x) && (grid.header..<grid.height).contains(y))
+        precondition(opacity > 0 && opacity <= 1)
+        pixels[y * 276 + x] = opacity
+      }
+      return pixels
+    }
+    precondition(highlights(0).isEmpty)
+    let first = highlights(1)
+    precondition(!first.isEmpty && first == highlights(1) && first != highlights(2))
+    for (speed, factor) in [(4.0, 1.0), (6, 0.75), (8, 0.4)] {
+      precondition(highlights(1, speed: speed) == first.mapValues { $0 * factor })
+    }
+    precondition(highlights(1, speed: 10).isEmpty && highlights(1, speed: 16).isEmpty)
+    var wind = noon, motion = SceneMotion()
+    wind.wind = 8
+    var dimmed = false, unchanged = false
+    for tick in 1...300 {
+      let time = Double(tick) / 30
+      motion.advance(to: time, frame: wind)
+      let drift = DriftingSnow(frame: wind, motion: motion)!
+      let clear = highlights(time, speed: 8)
+      let covered = highlights(time, speed: 8, drift: drift)
+      for (index, power) in clear {
+        let visible = covered[index] ?? 0
+        if index < grid.shore * 276 {
+          precondition(visible == power)
+        } else {
+          if visible < power * 0.7 { dimmed = true }
+          if visible == power { unchanged = true }
+        }
+      }
+    }
+    precondition(dimmed && unchanged)
+    let pulses = (1...150).map { highlights(Double($0) / 30) }
+    precondition(pulses.contains { $0.values.contains(1) })
+    precondition(pulses.contains { $0.keys.contains { $0 >= grid.shore * 276 } })
+    precondition(pulses.contains { $0.keys.contains { $0 < grid.shore * 276 } })
+  }
+  print("Verified sunlit snow glints, terrain placement, clouds and static frames")
 }
 
 private func checkLightning() {
