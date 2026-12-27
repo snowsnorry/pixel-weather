@@ -72,6 +72,28 @@ struct Landscape {
   // Cards share the scene tables. City rows skip terrain shading and reflections.
   static let card = Landscape()
   static let cardRows = 84
+
+  private func nightLevel(_ h: Double) -> Double {
+    1 - ease(4.6, 6.4, h) * (1 - ease(19.4, 21, h))
+  }
+
+  // Only redraw the frozen lake at particle speed. Keep the two ramps
+  // (snowbanks and blue ice) separate, including their brightest pixels.
+  func driftingIce(_ drift: DriftingSnow, frame: Frame) -> Pixels {
+    let colors = art.palette(
+      moment: frame.moment, weather: frame.weather, night: nightLevel(frame.moment.scene), ice: true
+    ).colors
+    let start = grid.shore * 276
+    var lake = snow[start...].map { colors[3 + Int($0)] }
+    drift.draw(grid: grid) { x, y, steps in
+      let i = y * 276 + x
+      let shade = Int(snow[i])
+      guard shade < 10 else { return }
+      lake[i - start] = colors[3 + min(shade <= 5 ? 5 : 10, shade + steps)]
+    }
+    return Pixels(rgba: lake, sky: [])
+  }
+
   func render(_ f: Frame, skyOnly: Bool = false, lightning: Lightning? = nil) -> Pixels {
     let rows = skyOnly ? Self.cardRows : grid.shore
     let h = f.moment.scene
@@ -86,7 +108,7 @@ struct Landscape {
       sun.y = min(40, sun.y)
       moon.y = min(40, moon.y)
     }
-    let night = 1 - ease(4.6, 6.4, h) * (1 - ease(19.4, 21, h))
+    let night = nightLevel(h)
     let (rgb, l, alpenglow) = art.palette(moment: f.moment, weather: w, night: night, ice: ice)
     let sto = sat(1 - w.clear - w.fog)
     let sky = w.clear + w.fog * 0.15

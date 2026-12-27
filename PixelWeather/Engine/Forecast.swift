@@ -179,6 +179,7 @@ struct Day {
     b.blend(u, into: &weather)
     return Frame(
       moment: sky.at(mix(a.time, b.time, p)), phase: sky.phase, weather: weather, frozen: frozen,
+      temperature: mix(a.temperature, b.temperature, p),
       wind: mix(a.wind, b.wind, p), towardViewer: mix(a.towardViewer, b.towardViewer, p))
   }
 }

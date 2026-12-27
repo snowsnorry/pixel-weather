@@ -48,6 +48,7 @@ struct Example: Decodable {
     checkMoonlight()
     checkLightning()
     checkSceneEvents()
+    checkDriftingSnow()
     checkVegetation()
     checkEventDays()
     checkDaylightSummary()
@@ -401,6 +402,81 @@ private func checkSceneEvents() {
     }
   }
   print("Verified meteor visibility, fish jumps, ripples and weather restrictions")
+}
+
+private func checkDriftingSnow() {
+  let scene = DebugScene.Preset.driftingSnow.scene
+  let frame = scene.makeDay().frame(at: scene.hour)
+  var motion = SceneMotion()
+  precondition(DriftingSnow(frame: frame, motion: motion) == nil)
+  motion.advance(to: 0.1, frame: frame)
+  var water = frame, thaw = frame, calm = frame, rain = frame
+  water.frozen = false
+  thaw.temperature = 0
+  calm.wind = 3
+  rain.weather = Blend(rain: 1)
+  for off in [water, thaw, calm, rain] {
+    precondition(DriftingSnow(frame: off, motion: motion) == nil)
+  }
+  var reversed = frame
+  reversed.wind = -frame.wind
+  precondition(DriftingSnow(frame: reversed, motion: motion) == nil)
+  let distance = motion.snowTravel
+  for i in 2...12 { motion.advance(to: Double(i) / 10, frame: reversed) }
+  precondition(motion.snowTravel > distance && DriftingSnow(frame: reversed, motion: motion) != nil)
+  motion.advance(to: 0, frame: frame)
+  precondition(motion.snowTravel == 0)
+
+  for grid in [SceneGrid(), SceneGrid(height: 422, header: 110)] {
+    let landscape = Landscape(grid: grid)
+    for hour in [0.0, 12.0, 16.0] {
+      let winter = scene.makeDay().frame(at: hour)
+      var state = SceneMotion()
+      for i in 0...42 { state.advance(to: Double(i) / 30, frame: winter) }
+      let drift = DriftingSnow(frame: winter, motion: state)!
+      let ice = landscape.render(winter).rgba.suffix(grid.lake * 276)
+      let moving = landscape.driftingIce(drift, frame: winter).rgba
+      precondition(moving.count == ice.count && !ice.elementsEqual(moving))
+      precondition(Set(moving).isSubset(of: Set(ice)))
+      precondition(ice.prefix(276).elementsEqual(moving.prefix(276)))
+      precondition(ice.suffix(276).elementsEqual(moving.suffix(276)))
+    }
+    func pixels(_ wind: Frame, _ state: SceneMotion) -> Set<Int> {
+      var result = Set<Int>()
+      DriftingSnow(frame: wind, motion: state)!.draw(grid: grid) { x, y, steps in
+        precondition((0..<276).contains(x) && y > grid.shore && y < grid.height)
+        precondition(steps == 1 || steps == 2)
+        result.insert(y * 276 + x)
+      }
+      return result
+    }
+
+    for (across, depth) in [(16.0, 0.0), (-16.0, 0.0), (0.0, 16.0), (0.0, -16.0)] {
+      var wind = frame, state = SceneMotion()
+      wind.wind = across
+      wind.towardViewer = depth
+      state.advance(to: 0, frame: wind)
+      state.advance(to: 0.1, frame: wind)
+      let before = pixels(wind, state)
+      precondition(!before.isEmpty && before == pixels(wind, state))
+      state.advance(to: 0.2, frame: wind)
+      let after = pixels(wind, state)
+      let step = across == 0 ? (depth > 0 ? 276 : -276) : (across > 0 ? 6 : -6)
+      // The texture should follow the wind, including toward the viewer.
+      let forward = before.filter { after.contains($0 + step) }
+      let reverse = before.filter { after.contains($0 - step) }
+      precondition(forward.count > reverse.count)
+    }
+    var breeze = frame, gust = SceneMotion()
+    breeze.wind = 7
+    var counts = [Int]()
+    for i in 0...180 {
+      gust.advance(to: Double(i) / 30, frame: breeze)
+      if i > 0 { counts.append(pixels(breeze, gust).count) }
+    }
+    precondition(counts.min() == 0 && counts.max()! > 100)
+  }
+  print("Verified drifting snow on cold ice, gusts and wind direction across both axes")
 }
 
 private func checkLightning() {

@@ -183,6 +183,11 @@ private final class Painter {
         ctx.fill(path, with: .color(Color(hex: 0xfff6d5).opacity(w.clear * (p - 0.6) * 2.5)))
       }
     }
+    if let snow = DriftingSnow(frame: frame, motion: motion) {
+      let lake = landscape.driftingIce(snow, frame: frame)
+      let ice = Image(decorative: lake.image, scale: 1).interpolation(.none)
+      ctx.draw(ice, in: CGRect(x: 0, y: shore, width: 688, height: height - shore))
+    }
     if let event = SceneEvent(time: t, frame: frame, seed: eventSeed) {
       let light = Color(hex: 0xfff6d5)
       event.draw(grid: grid, sky: visible) { x, y, ink, opacity in

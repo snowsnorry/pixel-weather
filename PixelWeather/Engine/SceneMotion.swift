@@ -75,9 +75,10 @@ struct Gust: Equatable {
 // Integrate motion so changing wind while scrubbing never resets the wave
 // phase or teleports clouds. Widgets also keep this pose for their last frame.
 struct SceneMotion {
-  private var last = 0.0, horizontal = 0.0, towardViewer = 0.0, cycles = 0.0
-  private var depthDrift = 0.0
+  private var last = 0.0, cycles = 0.0, depthDrift = 0.0
+  private(set) var horizontal = 0.0, towardViewer = 0.0
   private(set) var elapsed = 0.0, drift = 0.0, waves = 0.0
+  private(set) var snowTravel = 0.0
   private(set) var smokePhase = 0.0
   private(set) var gust = Gust()
   private var boost: Double { 1 + 0.55 * gust.strength }
@@ -103,6 +104,8 @@ struct SceneMotion {
     gust = Gust(cycles: cycles, wind: horizontal, towardViewer: towardViewer)
     drift += wind * dt
     depthDrift += towardViewer * boost * dt
+    // Distance along the flow stays continuous when the wind turns.
+    snowTravel += dt * 71 * tanh(speed / 15) * boost
     smokePhase += dt * (0.35 + 0.16 * tanh(speed / 12) + 0.18 * chimneyPressure)
     // Keep individual crests readable at the terrain pass's lower frame rate.
     waves += dt * (0.24 + 2.2 * tanh(speed / 11) * (1 + 0.35 * gust.strength))

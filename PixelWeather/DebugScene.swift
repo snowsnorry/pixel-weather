@@ -104,6 +104,7 @@ struct DebugScene: Codable, Equatable {
     case moon = "Moonlight"
     case morning = "Winter Morning"
     case snow = "Snowstorm"
+    case driftingSnow = "Drifting Snow"
     case storm = "Thunderstorm"
     case fog = "Misty Lake"
     case ice = "Frozen Lake"
@@ -129,6 +130,9 @@ struct DebugScene: Codable, Equatable {
         scene.season = .winter
         scene.hour = 14
         scene.conditions = Conditions(kind: .snow, temperature: -8, intensity: 3, speed: 12)
+      case .driftingSnow:
+        scene.season = .winter
+        scene.conditions = Conditions(temperature: -12, speed: 11)
       case .storm:
         scene.hour = 22
         scene.conditions = Conditions(kind: .storm, temperature: 16, intensity: 3, speed: 9)
