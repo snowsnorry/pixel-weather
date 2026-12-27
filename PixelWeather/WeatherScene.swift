@@ -223,19 +223,19 @@ private final class Painter {
     }
     let speed = hypot(frame.wind, frame.towardViewer)
     snowGlints?.draw(time: t, windSpeed: speed, drift: driftSnow, plot: snowPixel)
-    if let event = SceneEvent(time: t, frame: frame, seed: eventSeed) {
-      let light = Color(hex: 0xfff6d5)
-      event.draw(grid: grid, sky: visible) { x, y, ink, opacity in
-        let rect = CGRect(x: Double(x) * cell, y: Double(y) * cell, width: cell, height: cell)
-        let color = ink == .light ? light : Color.ink
-        ctx.fill(Path(rect), with: .color(color.opacity(opacity)), style: FillStyle(antialiased: false))
-      }
+    func eventPixel(_ x: Int, _ y: Int, _ ink: SceneEvent.Ink, _ opacity: Double) {
+      let rect = CGRect(x: Double(x) * cell, y: Double(y) * cell, width: cell, height: cell)
+      let color = ink == .light ? Color(hex: 0xfff6d5) : Color.ink
+      ctx.fill(Path(rect), with: .color(color.opacity(opacity)), style: FillStyle(antialiased: false))
     }
+    SceneEvent(time: t, frame: frame, seed: eventSeed)?.draw(
+      grid: grid, sky: visible, plot: eventPixel)
     var chimney = ctx
     chimney.translateBy(x: 0, y: shore - 358)
     smoke(
       &chimney, t, hour < 6 || hour >= 20 || w.rain + w.storm > 0.5,
       heat: Cabin.heat(at: frame.temperature))
+    RoofBird.draw(time: t, frame: frame, seed: eventSeed, grid: grid, plot: eventPixel)
     if w.drops > 0 {
       // Batch the rain into a handful of ink levels, keeping the pixel edges crisp.
       var paths = [Path](repeating: Path(), count: 8)

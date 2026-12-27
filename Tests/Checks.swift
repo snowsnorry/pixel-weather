@@ -56,6 +56,7 @@ struct Example: Decodable {
     checkProjectedSky()
     checkLightning()
     checkSceneEvents()
+    checkRoofBird()
     checkRain()
     checkDriftingSnow()
     checkSummitSnow()
@@ -704,6 +705,61 @@ private func checkProjectedSky() {
   let original = landscape.render(upright)
   precondition(tilted.sky == original.sky && tilted.rgba != original.rgba)
   print("Verified card skies, stellar tints, planet positions and crescent orientation")
+}
+
+private func checkRoofBird() {
+  let day = DebugScene.Preset.summer.scene.makeDay()
+  let sunny = day.frame(at: 12)
+  let terrain = Artwork.data("Terrain", "bin")
+  for grid in [SceneGrid(), SceneGrid(height: 422, header: 110)] {
+    func pixels(_ time: Double, _ frame: Frame = sunny, seed: Int = 12) -> Set<Int> {
+      var result = Set<Int>()
+      RoofBird.draw(time: time, frame: frame, seed: seed, grid: grid) { x, y, _, opacity in
+        precondition((0..<276).contains(x) && y >= grid.header && y < grid.shore)
+        let i = (y - grid.extraSky) * 276 + x
+        precondition(terrain[i] != 8 && terrain[i] != 7 && (0...1).contains(opacity))
+        result.insert(i)
+      }
+      return result
+    }
+    let landing = 26 + 25 * hashCell(12, 91) + 7.2
+    let departure = landing + 4 + 1.6 * hashCell(12, 93)
+    precondition(pixels(landing - 3.6).contains { (120...135).contains($0 % 276) })
+    precondition(pixels(departure + 2).contains { (215...230).contains($0 % 276) })
+    let perched = pixels(landing + 0.5)
+    let base = perched.filter { $0 / 276 == 115 }
+    precondition(base.count == 3 && base.allSatisfy { terrain[$0 + 276] == 8 })
+    precondition(perched != pixels(landing + 1.2))
+    precondition(perched == pixels(landing + 1.9))
+    precondition(pixels(landing + 2.39).max()! / 276 < 115)
+    precondition(Set(perched.map { $0 + 2 }) == pixels(landing + 3))
+    precondition(pixels(0).isEmpty && pixels(departure + 4.1).isEmpty)
+    var windy = sunny, wet = sunny
+    windy.towardViewer = 8
+    wet.weather = Blend(rain: 1, drops: 1)
+    for off in [windy, wet, day.frame(at: 0)] {
+      precondition(pixels(landing, off).isEmpty)
+    }
+    for seed in 0..<12 {
+      let start = 130 + 43 + 17 * hashCell(seed + 1, 91)
+      var minX = 276, maxX = 0
+      for tick in 0..<540 {
+        let time = start + Double(tick) / 30
+        let bird = pixels(time, seed: seed)
+        guard !bird.isEmpty else { continue }
+        let columns = bird.map { $0 % 276 }
+        precondition(bird.count <= 4 && columns.max()! - columns.min()! <= 2)
+        precondition(bird.max()! / 276 - bird.min()! / 276 <= 1)
+        precondition(SceneEvent(time: time, frame: sunny, seed: seed) == nil)
+        for i in bird {
+          minX = min(minX, i % 276)
+          maxX = max(maxX, i % 276)
+        }
+      }
+      precondition(minX == 0 && maxX == 275)
+    }
+  }
+  print("Verified roof landings, head turn, hop, chimney clearance and quiet weather")
 }
 
 private func checkSceneEvents() {

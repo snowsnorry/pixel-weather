@@ -124,3 +124,67 @@ struct SceneEvent {
     }
   }
 }
+
+/// A sparrow visits the ridge of the cabin roof between pond events.
+enum RoofBird {
+  static func draw(
+    time: Double, frame: Frame, seed: Int, grid: SceneGrid, plot: SceneEvent.Plot
+  ) {
+    guard time >= 26, frame.moment.solar != nil else { return }
+    // Pond events finish by second 41 of each 65-second cycle (21 on the first).
+    let cycle = Int(time / 130)
+    let id = seed + cycle
+    let start = cycle == 0 ? 26 + 25 * hashCell(id, 91) : 43 + 17 * hashCell(id, 91)
+    let t = time - Double(cycle) * 130 - start
+    guard t >= 0 else { return }
+    let approachDuration = 7.2, departureDuration = 4.0
+    let rest = t - approachDuration
+    let flight = rest - (4 + 1.6 * hashCell(id, 93))
+    guard flight < departureDuration else { return }
+    let h = frame.moment.scene
+    let dry = frame.weather.clear + frame.weather.cloud
+    let light = ease(6, 7, h) * ease(20.5, 19, h) * ease(0.85, 1, dry)
+      * ease(7, 4, hypot(frame.wind, frame.towardViewer))
+    guard light > 0 else { return }
+
+    let perch = 190 + Int(5 * hashCell(id, 92))
+    var x = perch, y = grid.extraSky + 115
+    // A three-pixel silhouette with a single movable head or wing pixel.
+    let accent: (x: Int, y: Int)?
+    if rest < 0 || flight >= 0 {
+      // Coast over the ridge, brake just above the tiles and climb steeply
+      // enough on takeoff to clear the chimney before passing it.
+      let approach = rest < 0
+      let p = approach ? -rest / approachDuration : flight / departureDuration
+      let distance = approach ? -Double(perch + 5) * p * (0.12 + p * (1.24 - 0.36 * p))
+        : Double(278 - perch) * p * (0.34 + 0.66 * p)
+      let height = approach ? 59 * ease(0, 0.64, p) : 55 * p * (2 - p)
+      x += Int(distance.rounded()) + (approach ? 0 : 2)
+      y -= Int(height.rounded())
+      let beat = wrap((approach ? rest : flight) * 4.5, 1)
+      if p < 0.045 {
+        accent = (0, -1)
+      } else if approach && (0.31...0.59).contains(p) {
+        accent = nil
+      } else {
+        accent = beat < 0.3 ? (0, -1) : (0.5...0.8).contains(beat) ? (0, 1) : nil
+      }
+    } else {
+      let hop = sat((rest - 2.25) / 0.28)
+      x += Int((2 * hop).rounded())
+      y -= Int((8 * hop * (1 - hop)).rounded())
+      if rest < 0.16 || flight > -0.15 || (2.12...2.25).contains(rest) {
+        accent = nil
+      } else {
+        accent = ((0.85...1.62).contains(rest) ? -1 : 1, -1)
+      }
+    }
+
+    for px in (x - 1)...(x + 1) where (0..<276).contains(px) {
+      plot(px, y, .dark, light)
+    }
+    if let accent, (0..<276).contains(x + accent.x) {
+      plot(x + accent.x, y + accent.y, .dark, light)
+    }
+  }
+}
