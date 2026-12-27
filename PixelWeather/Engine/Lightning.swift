@@ -4,6 +4,7 @@ import Foundation
 /// event number alone sets the path so a return stroke retraces the channel.
 struct Lightning: Equatable {
   enum Kind { case fork, cloud, distant }
+  static let firstStrike = 0.78
   static let highlight: UInt32 = 0xffff_f7eb
   let kind: Kind
   private let event: Int
@@ -14,7 +15,7 @@ struct Lightning: Equatable {
     // Jitter within non-overlapping slots. The first strike also fits in
     // the widget transition, with time to fade before the resting frame.
     event = Int(time / 4.25)
-    let delay = event == 0 ? 0.78 : 0.35 + 2.45 * hashCell(event, 1)
+    let delay = event == 0 ? Self.firstStrike : 0.35 + 2.45 * hashCell(event, 1)
     let age = time - Double(event) * 4.25 - delay
     guard age >= 0, age < 0.55 else { return nil }
     let roll = hashCell(event, 3)

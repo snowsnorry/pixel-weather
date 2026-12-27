@@ -56,6 +56,7 @@ struct Example: Decodable {
     checkProjectedSky()
     checkLightning()
     checkSceneEvents()
+    checkLakeLife()
     checkFlock()
     checkRoofBird()
     checkRain()
@@ -251,6 +252,9 @@ private func checkCabin() {
     for x in [185, 186, 188, 189] where cabin.light(x: x, row: 133) < 0.5 {
       shadow.append(x)
       precondition(cabin.light(x: x, row: 130) == 1)
+      var outside = motion.applying(to: evening)
+      outside.fisherOutside = true
+      precondition(Cabin(frame: outside)!.light(x: x, row: 133) == 1)
     }
   }
   precondition(fire.count > 15 && shadow.count < 40 && shadow.first == 185 && shadow.last == 189)
@@ -714,32 +718,25 @@ private func checkFlock() {
   let evening = day.frame(at: 18.75)
   var rain = noon
   rain.weather = Blend(rain: 1, drops: 1)
-  precondition(Flock(time: 0, frame: noon, seed: 1) == nil)
-  precondition(Flock(time: 12, frame: rain, seed: 1) == nil)
-  precondition(Flock(time: 12, frame: day.frame(at: 0), seed: 1) == nil)
+  precondition(Flock(age: -1, frame: noon, seed: 1) == nil)
+  precondition(Flock(age: 12, frame: rain, seed: 1) == nil)
+  precondition(Flock(age: 12, frame: day.frame(at: 0), seed: 1) == nil)
 
   for grid in [SceneGrid(height: 216, header: 24), SceneGrid(height: 422, header: 110)] {
     let landscape = Landscape(grid: grid)
     let sun = landscape.render(evening).sun!
     let cell = 688.0 / 276
-    var counts = Set<Int>(), directions = Set<Int>(), gaps = Set<Int>()
-    var crossings = 0, previous = -1, active = false
-    for tick in 0..<5400 {
-      let t = Double(tick) / 10
-      let flock = Flock(time: t, frame: noon, seed: 5)
-      if flock != nil && !active {
-        if previous >= 0 { gaps.insert(tick - previous) }
-        previous = tick
-      }
-      active = flock != nil
-    }
-    precondition(gaps.count >= 3 && gaps.min()! > 300)
+    var counts = Set<Int>(), directions = Set<Int>()
+    var crossings = 0
     for seed in 0..<32 {
+      let end = Flock.duration(seed: seed)
+      precondition(Flock(age: end - 0.01, frame: noon, seed: seed) != nil)
+      precondition(Flock(age: end + 0.01, frame: noon, seed: seed) == nil)
       var first: Double?, last = 0.0, glide = 0, longest = 0, largest = 0
       var wings = Set<Int>()
-      for tick in 20...330 {
+      for tick in 0...310 {
         let t = Double(tick) / 10
-        guard let flock = Flock(time: t, frame: noon, seed: seed) else { continue }
+        guard let flock = Flock(age: t, frame: noon, seed: seed) else { continue }
         var positions = [(Double, Double)]()
         flock.draw(grid: grid, sun: nil) { x, y, wing in
           precondition(y - 4 >= Double(grid.header) * cell)
@@ -757,7 +754,7 @@ private func checkFlock() {
         }
         largest = max(largest, positions.count)
         positions.removeAll(keepingCapacity: true)
-        Flock(time: t, frame: evening, seed: seed)?.draw(grid: grid, sun: sun) { x, y, _ in
+        Flock(age: t, frame: evening, seed: seed)?.draw(grid: grid, sun: sun) { x, y, _ in
           precondition(positions.allSatisfy { abs(x - $0.0) >= 19 || abs(y - $0.1) >= 6 })
           positions.append((x, y))
           if hypot(x / cell - 2 * sun.x, y / cell - 2 * sun.y) < 2 * sun.r,
@@ -772,7 +769,7 @@ private func checkFlock() {
     }
     precondition(counts == Set(1...5) && directions.count == 2 && crossings > 0)
   }
-  print("Verified flock size, spacing, directions, glides, pauses and sunset crossings")
+  print("Verified flock size, spacing, directions, glides, exit times and sunset crossings")
 }
 
 private func checkRoofBird() {
@@ -782,7 +779,7 @@ private func checkRoofBird() {
   for grid in [SceneGrid(), SceneGrid(height: 422, header: 110)] {
     func pixels(_ time: Double, _ frame: Frame = sunny, seed: Int = 12) -> Set<Int> {
       var result = Set<Int>()
-      RoofBird.draw(time: time, frame: frame, seed: seed, grid: grid) { x, y, _, opacity in
+      RoofBird.draw(age: time, frame: frame, seed: seed, grid: grid) { x, y, _, opacity in
         precondition((0..<276).contains(x) && y >= grid.header && y < grid.shore)
         let i = (y - grid.extraSky) * 276 + x
         precondition(terrain[i] != 8 && terrain[i] != 7 && (0...1).contains(opacity))
@@ -790,13 +787,16 @@ private func checkRoofBird() {
       }
       return result
     }
-    let landing = 26 + 25 * hashCell(12, 91) + 7.2
+    let landing = 7.2
     let departure = landing + 4 + 1.6 * hashCell(12, 93)
     precondition(pixels(landing - 3.6).contains { (120...135).contains($0 % 276) })
     precondition(pixels(departure + 2).contains { (215...230).contains($0 % 276) })
     let perched = pixels(landing + 0.5)
     let base = perched.filter { $0 / 276 == 115 }
     precondition(base.count == 3 && base.allSatisfy { terrain[$0 + 276] == 8 })
+    var gusty = sunny
+    gusty.gust = Gust(cycles: 0.55, wind: 5)
+    precondition(pixels(landing + 0.5, gusty) == base)
     precondition(perched != pixels(landing + 1.2))
     precondition(perched == pixels(landing + 1.9))
     precondition(pixels(landing + 2.39).max()! / 276 < 115)
@@ -809,16 +809,14 @@ private func checkRoofBird() {
       precondition(pixels(landing, off).isEmpty)
     }
     for seed in 0..<12 {
-      let start = 130 + 43 + 17 * hashCell(seed + 1, 91)
       var minX = 276, maxX = 0
       for tick in 0..<540 {
-        let time = start + Double(tick) / 30
+        let time = Double(tick) / 30
         let bird = pixels(time, seed: seed)
         guard !bird.isEmpty else { continue }
         let columns = bird.map { $0 % 276 }
         precondition(bird.count <= 4 && columns.max()! - columns.min()! <= 2)
         precondition(bird.max()! / 276 - bird.min()! / 276 <= 1)
-        precondition(SceneEvent(time: time, frame: sunny, seed: seed) == nil)
         for i in bird {
           minX = min(minX, i % 276)
           maxX = max(maxX, i % 276)
@@ -833,33 +831,21 @@ private func checkRoofBird() {
 private func checkSceneEvents() {
   let day = DebugScene.Preset.summer.scene.makeDay().frame(at: 12)
   let night = DebugScene.Preset.moon.scene.makeDay().frame(at: 0)
-  for frame in [day, night] {
-    var starts = [Int]()
-    var active = false
-    for tick in 0...12000 {
-      let event = SceneEvent(time: Double(tick) / 30, frame: frame, seed: 12)
-      if event != nil && !active { starts.append(tick) }
-      active = event != nil
-    }
-    let gaps = zip(starts.dropFirst(), starts).map(-)
-    precondition(starts.first! > 60 && Set(gaps).count > 1)
-    precondition(gaps.allSatisfy { (1200...2700).contains($0) })
-  }
-
-  let delay = 5 * hashCell(12, 17)
-  let starTime = 7.4 + delay, jumpTime = 14.34 + delay
-  let star = SceneEvent(time: starTime, frame: night, seed: 12)!
-  let fish = SceneEvent(time: jumpTime, frame: day, seed: 12)!
-  let rings = SceneEvent(time: jumpTime + 0.9, frame: day, seed: 12)!
+  let starTime = 0.4, jumpTime = 0.34
+  precondition(SceneEvent(age: 1, frame: night, seed: 12, meteor: true) == nil)
+  precondition(SceneEvent(age: 2, frame: day, seed: 12) == nil)
+  let star = SceneEvent(age: starTime, frame: night, seed: 12, meteor: true)!
+  let fish = SceneEvent(age: jumpTime, frame: day, seed: 12)!
+  let rings = SceneEvent(age: jumpTime + 0.9, frame: day, seed: 12)!
   var cloudy = night
   cloudy.weather = Blend(cloud: 1)
-  precondition(SceneEvent(time: starTime, frame: cloudy, seed: 12) == nil)
+  precondition(SceneEvent(age: starTime, frame: cloudy, seed: 12, meteor: true) == nil)
   var windy = day, frozen = day, rainy = day
   windy.towardViewer = 6
   frozen.frozen = true
   rainy.weather = Blend(rain: 1, drops: 1)
   for frame in [windy, frozen, rainy, night] {
-    precondition(SceneEvent(time: jumpTime, frame: frame, seed: 12) == nil)
+    precondition(SceneEvent(age: jumpTime, frame: frame, seed: 12) == nil)
   }
 
   for grid in [SceneGrid(), SceneGrid(height: 216, header: 24), SceneGrid(height: 422, header: 110)] {
@@ -873,11 +859,14 @@ private func checkSceneEvents() {
     star.draw(grid: grid, sky: Array(repeating: false, count: sky.count)) { _, _, _, _ in
       preconditionFailure("A meteor cannot shine through an occluded sky")
     }
+    var atPier = day
+    atPier.route = BoatRoute()
+    let moored = BoatPose(frame: atPier, grid: grid, wind: 0)
     func span(_ event: SceneEvent) -> (width: Int, height: Int) {
       var xs = [Int](), ys = [Int]()
       event.draw(grid: grid, sky: sky) { x, y, _, alpha in
         precondition((0..<276).contains(x) && (grid.shore..<grid.height).contains(y))
-        precondition(!(102...128).contains(x) || y > grid.shore + 25)
+        precondition(!moored.covers(x, y, margin: 2))
         precondition((0...1).contains(alpha))
         xs.append(x)
         ys.append(y)
@@ -888,8 +877,8 @@ private func checkSceneEvents() {
     precondition(span(rings).width > 24)
     for seed in 0..<32 {
       for tick in 0..<60 {
-        let time = 14 + 5 * hashCell(seed, 17) + Double(tick) / 30
-        if let event = SceneEvent(time: time, frame: day, seed: seed) { _ = span(event) }
+        let time = Double(tick) / 30
+        if let event = SceneEvent(age: time, frame: day, seed: seed) { _ = span(event) }
       }
     }
   }
@@ -941,6 +930,11 @@ private func checkRain() {
     precondition(near.width > far.width && far.width > 0 && near.brightness > far.brightness)
     precondition(track(depth: 0.95, x: 15).width == 0)
     precondition(track(depth: 12 / Double(grid.lake - 26), x: 113).width == 0)
+
+    frame.route = BoatRoute()
+    precondition(track(depth: 12 / Double(grid.lake - 26), x: 113).width > 0)
+    precondition(track(depth: 0.05, x: 166).width == 0)
+    frame.route = nil
 
     let points = (0..<768).map { (hashCell($0, 0), hashCell($0, 1), hashCell($0, 2), hashCell($0, 3)) }
     func streaks(_ amount: Double) -> Int {

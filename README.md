@@ -55,6 +55,12 @@ The main scene, city cards and widgets show the sky for each place and forecast 
 
 In the debug scene editor, choose **Milky Way** to preview a moonless night or **Morning Planets** to see Venus, Mars and Jupiter before sunrise.
 
+### Life on the lake
+
+Watch the left reeds for a grey heron stalking a fish. A family of mallards can drift past and wait for a straggler. Across the lake, a sparrow can draw the cat onto the jetty and the fisher may come out to greet it. Follow the fisher from the door to the jetty and out onto the water. In winter, look for a trail across the ice. The local hour, weather and season determine who can be there. Returning to the same forecast hour gives the inhabitants another chance to surprise you. Widgets and Reduce Motion show resting poses.
+
+To rehearse a scene, search for **Debug**, open **Debug · Scene**, choose **Summer Day** in **Presets**, then open **Life**. Select **Boat trip** or **Sparrow & cat** and tap **Next** to pause at a key pose. Try **Cabin and jetty → Lantern and moth** or **Seasonal scenes → Ice fishing**, then scroll to **Set matching weather and time**. The [rehearsal guide](IMPLEMENTATION.md#reproducing-interactions) lists all twenty encounters and their key moments. **Step** advances one frame. **Replay** restores the same sequence and **New visit** varies the choices. See the [implementation notes](IMPLEMENTATION.md#debug-city) for the other controls.
+
 ### Compare cities
 
 Tap **+** in **Forecast location** to search and add a card. You stay in the list and the main forecast stays the same. The search field at the bottom opens a forecast without adding a card. Swipe down to return without changing the selection.

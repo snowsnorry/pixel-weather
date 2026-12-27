@@ -37,6 +37,97 @@ final class PixelWeatherUITests: XCTestCase {
     return app
   }
 
+  func testLakeLife() throws {
+    #if targetEnvironment(simulator)
+      let app = try launchWithLocationDenied(offline: true)
+      let search = app.textFields["citySearch"]
+      search.tap()
+      search.typeText("Debug")
+      let result = app.buttons["result.debug"]
+      XCTAssertTrue(result.waitForExistence(timeout: 5))
+      result.tap()
+      let open = app.buttons["scene.open"]
+      XCTAssertTrue(open.waitForExistence(timeout: 5))
+      open.tap()
+      let presets = app.buttons["scene.presets"]
+      XCTAssertTrue(presets.waitForExistence(timeout: 4))
+      presets.tap()
+      app.buttons["Summer Day"].tap()
+      XCTAssertTrue(app.buttons["scene.clear"].isSelected)
+      app.buttons["Life"].tap()
+      let menu = app.buttons["life.action"]
+      let next = app.buttons["life.next"]
+      XCTAssertTrue(menu.waitForExistence(timeout: 3))
+      for (action, stops) in [("Sparrow & cat", 4), ("Fisher at the door", 3), ("Fish & heron", 4), ("Boat trip", 5)]
+      {
+        menu.tap()
+        app.buttons[action].tap()
+        XCTAssertTrue(menu.label.contains(action))
+        app.buttons["life.step"].tap()
+        app.buttons["life.replay"].tap()
+        for _ in 0..<stops { next.tap() }
+        XCTAssertTrue(app.buttons["city"].label.contains("Sunny"))
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = action
+        image.lifetime = .keepAlways
+        add(image)
+      }
+      menu.tap()
+      app.buttons["Seasonal scenes"].tap()
+      app.buttons["Ice fishing"].tap()
+      XCTAssertTrue(menu.label.contains("Ice fishing"))
+      let match = app.buttons["life.match"]
+      if !match.isHittable { app.switches["Guides"].swipeUp() }
+      match.tap()
+      app.buttons["Time & lake"].tap()
+      XCTAssertTrue(app.buttons["Ice"].isSelected)
+      app.buttons["Life"].tap()
+      XCTAssertTrue(menu.label.contains("Ice fishing"))
+      for _ in 0..<4 { next.tap() }
+      let winter = XCTAttachment(screenshot: app.screenshot())
+      winter.name = "Ice fishing"
+      winter.lifetime = .keepAlways
+      add(winter)
+      for (group, action, stops) in [
+        ("Cabin and jetty", "Jetty fishing", 10),
+        ("Seasonal scenes", "Fill the feeder", 6),
+        ("Sky and roof", "After the flash", 4),
+        ("Cabin and jetty", "Lantern and moth", 3),
+        ("Cabin and jetty", "Chasing fireflies", 5),
+        ("Cabin and jetty", "First chores", 4),
+        ("Cabin and jetty", "After rain", 5),
+        ("Rare visitors", "Fox at the bank", 7),
+      ] {
+        if !menu.isHittable { next.swipeDown() }
+        menu.tap()
+        app.buttons[group].tap()
+        app.buttons[action].tap()
+        XCTAssertTrue(menu.label.contains(action))
+        if !match.isHittable { app.switches["Guides"].swipeUp() }
+        match.tap()
+        if !next.isHittable { match.swipeDown() }
+        for _ in 0..<stops { next.tap() }
+        let snapshot = XCTAttachment(screenshot: app.screenshot())
+        snapshot.name = action
+        snapshot.lifetime = .keepAlways
+        add(snapshot)
+      }
+      if !menu.isHittable { next.swipeDown() }
+      app.buttons["life.visit"].tap()
+      app.buttons["scene.reset"].tap()
+      XCTAssertTrue(menu.label.contains("Automatic"))
+      app.buttons["scene.close"].tap()
+      XCTAssertTrue(open.waitForExistence(timeout: 3))
+      let scale = app.descendants(matching: .any)["scale"]
+      let start = scale.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      let end = scale.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+      let initial = open.label
+      start.press(forDuration: 0.15, thenDragTo: end)
+      XCTAssertNotEqual(initial, open.label)
+      end.press(forDuration: 0.15, thenDragTo: start)
+    #endif
+  }
+
   func testDebugScene() throws {
     #if targetEnvironment(simulator)
       let app = try launchWithLocationDenied(offline: true)

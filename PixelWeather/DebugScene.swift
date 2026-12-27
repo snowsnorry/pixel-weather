@@ -159,3 +159,52 @@ struct DebugScene: Codable, Equatable {
     }
   }
 }
+
+// Rehearsal settings stay separate from the persisted weather model.
+// Selecting a scenario alone never changes the forecast.
+extension LakeAction {
+  enum Group: String, CaseIterable {
+    case common = "Favorites"
+    case cabin = "Cabin and jetty"
+    case water = "Water and reeds"
+    case sky = "Sky and roof"
+    case guests = "Rare visitors"
+    case seasons = "Seasonal scenes"
+  }
+
+  var group: Group {
+    switch self {
+    case .jetty, .greeting, .fish, .rowing: .common
+    case .nightWatch, .lantern, .glow, .chores, .bath, .cat, .window, .wood, .perch, .pierFishing: .cabin
+    case .ducks, .frog, .dragonfly, .ripples: .water
+    case .roof, .flock, .thunder, .meteor: .sky
+    case .deer, .fox, .owl, .osprey: .guests
+    case .feeder, .watering, .nest, .migration, .snowSlide, .iceFishing: .seasons
+    }
+  }
+
+  var rehearsal: DebugScene {
+    var scene = DebugScene()
+    switch self {
+    case .lantern: scene.hour = 20.5
+    case .glow: scene = DebugScene.Preset.milkyWay.scene
+    case .chores: scene.hour = 3.75
+    case .thunder: scene.conditions.kind = .storm
+    case .window: scene.conditions.kind = .rain
+    case .feeder: scene = DebugScene.Preset.ice.scene
+    case .fox:
+      scene = DebugScene.Preset.ice.scene
+      scene.hour = 17.5
+    case .iceFishing, .snowSlide:
+      scene = DebugScene.Preset.ice.scene
+      scene.conditions.temperature = -2
+    case .owl, .meteor, .nightWatch, .ripples: scene = DebugScene.Preset.moon.scene
+    case .wood: scene.conditions.temperature = 7
+    case .deer: scene.hour = 7
+    case .nest: scene.season = .spring
+    case .migration: scene.season = .autumn
+    default: break
+    }
+    return scene
+  }
+}

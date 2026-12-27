@@ -2,7 +2,7 @@ import Foundation
 
 /// Brief details drawn at particle speed on the landscape's 276-column grid.
 struct SceneEvent {
-  enum Ink { case light, dark }
+  enum Ink { case light, dark, feather }
   typealias Plot = (_ x: Int, _ y: Int, _ ink: Ink, _ opacity: Double) -> Void
 
   private let age: Double
@@ -10,15 +10,11 @@ struct SceneEvent {
   private let meteor: Bool
   private let strength: Double
 
-  init?(time: Double, frame: Frame, seed: Int) {
-    // Jitter a 65-second interval by up to 25 seconds. Keep the two
-    // windows separate so scrubbing cannot turn a jump into a meteor.
-    meteor = frame.moment.night
-    let clock = time - (meteor ? 7 : 14)
-    guard clock >= 0 else { return nil }
-    let cycle = Int(clock / 65)
-    id = seed + cycle
-    age = clock - Double(cycle) * 65 - hashCell(id, 17) * (cycle == 0 ? 5 : 25)
+  init?(age: Double, frame: Frame, seed: Int, meteor: Bool = false) {
+    guard meteor == frame.moment.night else { return nil }
+    self.meteor = meteor
+    id = seed
+    self.age = age
     guard age >= 0, age < (meteor ? 1 : 2) else { return nil }
 
     let w = frame.weather
@@ -58,16 +54,37 @@ struct SceneEvent {
         }
       }
     } else {
-      jump(grid: grid, direction: direction, plot: plot)
+      jump(grid: grid, direction: Self.direction(id), plot: plot)
     }
+  }
+
+  // At the left reeds a fish jumps towards the bird, from open water.
+  static func byReeds(_ id: Int) -> Bool { hashCell(id, 25) >= 0.65 }
+
+  private static func direction(_ id: Int) -> Int {
+    byReeds(id) || hashCell(id, 18) < 0.5 ? -1 : 1
+  }
+
+  static func center(_ id: Int) -> Int {
+    if byReeds(id) { return Heron.target + 12 }
+    return hashCell(id, 25) < 0.3 ? 78 + Int(hashCell(id, 23) * 43) : 150 + Int(hashCell(id, 23) * 58)
+  }
+
+  static func surface(_ id: Int, grid: SceneGrid) -> Int {
+    if byReeds(id) { return Heron.water(grid) }
+    if landing(id) >= 195 { return grid.shore + 24 }
+    let depth = hashCell(id, 25) < 0.3 ? 0.44 : 0.44 + 0.1 * hashCell(id, 24)
+    return grid.shore + Int(Double(grid.lake) * depth)
+  }
+
+  static func landing(_ id: Int) -> Int {
+    center(id) + 12 * direction(id)
   }
 
   private func jump(grid: SceneGrid, direction: Int, plot: Plot) {
     // Clear of the boat, pier and reeds, even in the shortest landscape.
-    let left = hashCell(id, 25) < 0.3
-    let center = left ? 78 + Int(hashCell(id, 23) * 7) : 150 + Int(hashCell(id, 23) * 58)
-    let depth = left ? 0.44 : 0.44 + 0.1 * hashCell(id, 24)
-    let surface = grid.shore + Int(Double(grid.lake) * depth)
+    let center = Self.center(id)
+    let surface = Self.surface(id, grid: grid)
     let distance = 24
     let launch = center - direction * distance / 2
     let landing = center + direction * distance / 2
@@ -109,11 +126,13 @@ struct SceneEvent {
     // emergence and reentry, with a broken shadow below the fish.
     let pitch = 1 - 2 * p
     let body = ["      ##", "##  ######", " ########.#", "  ###....##", "##  ######", "      #"]
+    let flick = Int((1.3*sin(p * .pi*5)).rounded())
     for (row, line) in body.enumerated() {
       for (column, pixel) in line.enumerated() where pixel != " " {
         let dx = column - 5
         let px = x + direction * dx
-        let py = y + row - 2 - Int((Double(dx) * pitch).rounded())
+        let tail = dx < -2 ? flick : 0
+        let py = y + row - 2 - Int((Double(dx) * pitch).rounded()) + tail
         if py < surface {
           plot(px, py, pixel == "#" ? .dark : .light, strength)
           if row == 2 && column != 3 {
@@ -131,21 +150,27 @@ struct Flock {
   private let age, distance, spacing, sunset: Double
   let opacity: Double
 
-  init?(time: Double, frame: Frame, seed: Int) {
+  private static func size(_ seed: Int, migration: Bool) -> Int {
+    (migration ? 7 : 1) + Int(5 * hashCell(seed, 103))
+  }
+
+  static func duration(seed: Int, migration: Bool = false) -> Double {
+    let count = size(seed, migration: migration)
+    let followers = Double(migration ? count / 2 : count - 1)
+    let stagger = migration ? followers * 2 : 0
+    return (714 + stagger + followers * (29 + 7 * hashCell(seed, 104))) / (29 + 10 * hashCell(seed, 102))
+  }
+
+  init?(age: Double, frame: Frame, seed: Int, migration: Bool = false) {
     let h = frame.moment.scene
-    guard time >= 2, frame.weather.clear > 0, frame.moment.solar != nil else { return nil }
+    guard age >= 0, frame.weather.clear > 0, frame.moment.solar != nil else { return nil }
     opacity = frame.weather.clear * ease(7, 8.5, h) * ease(20.5, 20, h)
     guard opacity > 0 else { return nil }
 
-    // Leave room for the slowest group to clear the far edge before the
-    // next interval. The first pass starts just after the widget animation.
-    let cycle = Int(time / 52)
-    id = seed + cycle
-    let delay = cycle == 0 ? 2 : 16 * hashCell(id, 101)
-    age = time - Double(cycle) * 52 - delay
-    guard age >= 0 else { return nil }
+    id = seed
+    self.age = age
     distance = age * (29 + 10 * hashCell(id, 102))
-    count = 1 + Int(5 * hashCell(id, 103))
+    count = Self.size(id, migration: migration)
     spacing = 29 + 7 * hashCell(id, 104)
     guard distance < 714 + Double(count - 1) * spacing else { return nil }
     sunset = hashCell(id, 105) < 0.38 ? ease(17.6, 18.55, h) * ease(20.3, 19.5, h) : 0
@@ -158,7 +183,7 @@ struct Flock {
     var level = top + room * (0.32 + 0.36 * hashCell(id, 106))
     let right = hashCell(id, 107) < 0.5
     let tilt = hashCell(id, 108) < 0.5 ? -1.0 : 1.0
-    let wedge = count > 2 && hashCell(id, 109) < 0.6
+    let wedge = count > 5 || (count > 2 && hashCell(id, 109) < 0.6)
     if sunset > 0, let sun {
       // Guide the whole formation through the upper half of the setting sun.
       let depth = Double(wedge ? count / 2 : count - 1) * spacing
@@ -188,6 +213,7 @@ struct Flock {
       let beat = wrap(age * (0.78 + 0.18 * hashCell(id, 120 + bird)) + phase, 4.4)
       let flap = ease(0, 0.3, beat) * ease(3, 2.7, beat)
       let wing = mix(0.28, sin(beat * 2 * .pi), flap)
+      if count > 5 { y = min(top + room - 7, max(top + 5, y)) }
       plot(x.rounded(), y.rounded(), wing)
     }
   }
@@ -196,15 +222,9 @@ struct Flock {
 /// A sparrow visits the ridge of the cabin roof between pond events.
 enum RoofBird {
   static func draw(
-    time: Double, frame: Frame, seed: Int, grid: SceneGrid, plot: SceneEvent.Plot
+    age t: Double, frame: Frame, seed id: Int, grid: SceneGrid, plot: SceneEvent.Plot
   ) {
-    guard time >= 26, frame.moment.solar != nil else { return }
-    // Pond events finish by second 41 of each 65-second cycle (21 on the first).
-    let cycle = Int(time / 130)
-    let id = seed + cycle
-    let start = cycle == 0 ? 26 + 25 * hashCell(id, 91) : 43 + 17 * hashCell(id, 91)
-    let t = time - Double(cycle) * 130 - start
-    guard t >= 0 else { return }
+    guard t >= 0, frame.moment.solar != nil else { return }
     let approachDuration = 7.2, departureDuration = 4.0
     let rest = t - approachDuration
     let flight = rest - (4 + 1.6 * hashCell(id, 93))
@@ -229,7 +249,9 @@ enum RoofBird {
       let height = approach ? 59 * ease(0, 0.64, p) : 55 * p * (2 - p)
       x += Int(distance.rounded()) + (approach ? 0 : 2)
       y -= Int(height.rounded())
-      let beat = wrap((approach ? rest : flight) * 4.5, 1)
+      // Quicker beats when braking or lifting off, a glide during approach.
+      let local = approach ? rest : flight
+      let beat = wrap(local * 4.3 + 0.62*tanh(local*2.7),1)
       if p < 0.045 {
         accent = (0, -1)
       } else if approach && (0.31...0.59).contains(p) {
@@ -241,7 +263,8 @@ enum RoofBird {
       let hop = sat((rest - 2.25) / 0.28)
       x += Int((2 * hop).rounded())
       y -= Int((8 * hop * (1 - hop)).rounded())
-      if rest < 0.16 || flight > -0.15 || (2.12...2.25).contains(rest) {
+      let bracing = frame.gust.at(x: Double(x) / 276, row: 0) > 0.62
+      if bracing || rest < 0.16 || flight > -0.15 || (2.12...2.25).contains(rest) {
         accent = nil
       } else {
         accent = ((0.85...1.62).contains(rest) ? -1 : 1, -1)
@@ -249,7 +272,7 @@ enum RoofBird {
     }
 
     for px in (x - 1)...(x + 1) where (0..<276).contains(px) {
-      plot(px, y, .dark, light)
+      plot(px, y, px == x ? .feather : .dark, light)
     }
     if let accent, (0..<276).contains(x + accent.x) {
       plot(x + accent.x, y + accent.y, .dark, light)

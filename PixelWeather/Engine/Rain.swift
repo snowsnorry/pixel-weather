@@ -6,9 +6,12 @@ struct Rain {
 
   private let grid: SceneGrid
   private let frozen: Bool
+  private let boat: BoatPose
   private let intensity, time, slope, gust: Double
 
-  init(grid: SceneGrid, frame: Frame, motion: SceneMotion) {
+  init(grid: SceneGrid, frame: Frame, motion: SceneMotion, boat: BoatPose? = nil) {
+    self.boat = boat ?? BoatPose(frame: motion.applying(to: frame), grid: grid,
+      wind: min(1, hypot(frame.wind, frame.towardViewer) / 14))
     self.grid = grid
     intensity = frame.weather.drops
     frozen = frame.frozen
@@ -68,7 +71,7 @@ struct Rain {
 
   private func ripple(x: Int, y: Int, age: Double, depth: Double, power: Double, span: Span) {
     // Leave room for the moving reeds, the near bank and the boat at peak lift.
-    if (94...135).contains(x) && (11...28).contains(y - grid.shore) { return }
+    if boat.covers(x, y, margin: 7) { return }
     let water: Range<Int>
     switch grid.height - y {
     case ..<27: water = 99..<188

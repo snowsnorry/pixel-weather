@@ -53,11 +53,11 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Assets.xcassets,
-				InfoPlist.xcstrings,
 				CityCard.swift,
 				CityRow.swift,
 				DebugPanel.swift,
 				DebugScene.swift,
+				InfoPlist.xcstrings,
 				Panels.swift,
 				PixelWeatherApp.swift,
 				WeatherStore.swift,

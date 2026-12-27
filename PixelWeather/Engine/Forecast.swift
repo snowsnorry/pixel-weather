@@ -183,7 +183,14 @@ struct Day {
       moment: sky.at(time), phase: sky.phase, weather: weather, frozen: frozen,
       temperature: mix(a.temperature, b.temperature, p),
       localHour: wrap((time + Double(offset)) / 3600, 24),
-      wind: mix(a.wind, b.wind, p), towardViewer: mix(a.towardViewer, b.towardViewer, p))
+      wind: mix(a.wind, b.wind, p), towardViewer: mix(a.towardViewer, b.towardViewer, p),
+      lakeTime: LakeTime(
+        place: data.place, instant: time, offset: offset,
+        liveUntil: value == 0 && data.place != .debug ? samples.last?.time : nil,
+        month: data.calendar.component(.month, from: Date(timeIntervalSince1970: time))),
+      incomingWeather: b.time > time && (b.wet || b.speed >= 7),
+      recentRain: (a.wet && a.kind != .snow) ||
+        (i > 0 && p < 0.5 && samples[i-1].wet && samples[i-1].kind != .snow))
   }
 }
 

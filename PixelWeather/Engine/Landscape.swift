@@ -131,6 +131,14 @@ struct Landscape {
     return StarField(grid: grid, frame: frame, moon: moon, skyOnly: skyOnly)
   }
 
+  func foregroundReeds(_ gust: Gust) -> Set<Int> {
+    var indices = Set<Int>()
+    vegetation.reedPixels(gust) { indices.insert($0) }
+    return indices
+  }
+
+  func onBank(_ index: Int) -> Bool { bank[index] > 0 }
+
   func render(
     _ f: Frame, skyOnly: Bool = false, lightning: Lightning? = nil, stars: StarField? = nil
   ) -> Pixels {
@@ -377,7 +385,7 @@ struct Landscape {
       boat.draw(frame: f, night: night, palette: rgb, pixels: &pixels)
       vegetation.drawReeds(f.gust, ink: rgb[0], pixels: &pixels)
     }
-    return Pixels(rgba: pixels, sky: open, snowGlints: snowGlints, sun: sun)
+    return Pixels(rgba: pixels, sky: open, snowGlints: snowGlints, sun: sun, boat: boat)
   }
 }
 
@@ -648,13 +656,20 @@ struct BoatPose {
 
   init(frame: Frame, grid: SceneGrid, wind: Double) {
     let t = frame.wave
-    lift = frame.gust.at(x: 0.41, row: 20 / Double(grid.lake))
+    let route = frame.route
+    let progress = route?.progress ?? 1
+    let row = mix(4, 16, progress)
+    let column = mix(151, 102, progress)
+    let pressure = frame.gust.at(x: route == nil ? 0.41 : (column + 12) / 276,
+                                 row: (row + 4) / Double(grid.lake))
+    lift = pressure * mix(0.3, 1, progress)
     let chop = max(frame.weather.drops, wind)
     let drift = (1.2 + wind) * sin(t * 0.63) + 0.6 * tanh(frame.wind / 5) * lift
-    x = 102 + Int(drift.rounded())
+    x = Int((column + drift * progress).rounded())
     let swell = (0.56 + 0.4 * chop) * sin(t * 2.618)
-    y = Double(grid.shore + 16) + swell - 1.2 * lift
-    pitch = (0.68 + 0.36 * chop + 0.26 * lift) * sin(t * 1.86)
+    let freedom = mix(0.35, 1, progress)
+    y = Double(grid.shore) + row + swell * freedom - 1.2 * lift + (route?.dip ?? 0)
+    pitch = (0.68 + 0.36 * chop + 0.26 * lift) * sin(t * 1.86) * freedom
   }
 
   func top(_ column: Int) -> Int {

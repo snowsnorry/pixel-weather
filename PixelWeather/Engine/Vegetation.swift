@@ -90,6 +90,10 @@ struct Vegetation {
   }
 
   func drawReeds(_ gust: Gust, ink: UInt32, pixels: inout [UInt32]) {
+    reedPixels(gust) { pixels[$0] = ink }
+  }
+
+  func reedPixels(_ gust: Gust, plot: (Int) -> Void) {
     for reed in reeds {
       let bend = gust.sway(x: reed.x, near: true) * reed.reach
       var previous = 0
@@ -97,12 +101,12 @@ struct Vegetation {
         let flex = ease(1, 0, Double(j) / Double(reed.rows.count))
         let delta = Int((bend * flex).rounded())
         for i in stalk where (0..<276).contains(i % 276 + delta) {
-          pixels[i + delta] = ink
+          plot(i + delta)
           // A one-pixel diagonal in the original stem can otherwise
           // become a two-pixel jump at a bend.
           if j > 0 && delta != previous && (0..<276).contains(i % 276 + previous) {
             let neighbor = i - 276 + (previous > delta ? 1 : -1)
-            if reed.rows[j - 1].contains(neighbor) { pixels[i + previous] = ink }
+            if reed.rows[j - 1].contains(neighbor) { plot(i + previous) }
           }
         }
         previous = delta

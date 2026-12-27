@@ -65,6 +65,11 @@ private struct Dashboard: View {
   @Environment(\.scenePhase) private var phase
   @State private var editingScene = false
   private var debug: Bool { day.data.place == .debug }
+  @State private var lake = LakeSession()
+  @State private var life = LakeControls()
+  @GestureState private var dragging = false
+  @State private var editingTime = false
+  private var seeking: Bool { dragging || editingTime || playing || glide != nil }
   @State private var cursor = 0.0
   @State private var playing = false
   @State private var event: SkyEvent?
@@ -104,7 +109,7 @@ private struct Dashboard: View {
       let forecast = VStack(spacing: 0) {
         HourScale(
           day: day, frame: frame, palette: palette, pos: pos, event: event,
-          stale: store.cached, spoken: spoken, seek: seek
+          stale: store.cached, spoken: spoken, seek: seek, dragging: $dragging
         ).frame(height: w * 0.24)
         controls(sample, palette)
           .padding(.horizontal, 16)
@@ -114,8 +119,11 @@ private struct Dashboard: View {
         .allowsHitTesting(!editingScene)
         .overlay(alignment: .bottom) {
           if editingScene {
-            DebugPanel(scene: sceneBinding, close: { showEditor(false) })
-              .transition(reduced ? .opacity : .move(edge: .bottom))
+            DebugPanel(
+              scene: sceneBinding, life: $life, editingTime: $editingTime,
+              close: { showEditor(false) }
+            )
+            .transition(reduced ? .opacity : .move(edge: .bottom))
           }
         }
         .clipped()
@@ -123,7 +131,8 @@ private struct Dashboard: View {
         if landscape {
           HStack(spacing: 0) {
             WeatherScene(
-              frame: frame, base: palette.base, headerHeight: 0, paused: store.panel != nil
+              frame: frame, base: palette.base, headerHeight: 0, paused: store.panel != nil,
+              lake: lake, seeking: seeking, debug: debug ? life : nil
             )
             .ignoresSafeArea(.container, edges: [.leading, .vertical])
             VStack(spacing: 0) {
@@ -137,7 +146,8 @@ private struct Dashboard: View {
             WeatherScene(
               frame: frame, base: palette.base,
               headerHeight: geo.safeAreaInsets.top + 12 + w * 0.44 * 166 / 322,
-              paused: store.panel != nil
+              paused: store.panel != nil,
+              lake: lake, seeking: seeking, debug: debug ? life : nil
             )
             .ignoresSafeArea(.container, edges: .top)
             .overlay(alignment: .top) { header }
@@ -160,6 +170,9 @@ private struct Dashboard: View {
       previous = day
     }
     .onChange(of: phase) { if phase != .active { stop() } }
+    .onChange(of: seeking) {
+      if debug && !seeking && life.action == nil { life.seed = Int.random(in: 1...9999) }
+    }
     .onChange(of: cursor) {
       if debug && !playing && glide == nil { saveHour() }
     }
@@ -372,6 +385,7 @@ private struct HourScale: View {
   let day: Day, frame: Frame, palette: Palette, pos: Double, event: SkyEvent?, stale: Bool,
     spoken: String,
     seek: (Double) -> Void
+  let dragging: GestureState<Bool>
   private var selected: Int { Int(pos.rounded()) }
   private var label: String {
     if day.data.place == .debug { return day.data.clock(day.samples[0].time + pos * 3600) }
@@ -436,7 +450,8 @@ private struct HourScale: View {
           ).position(
             x: min(w * 0.875, max(w * 0.125, x)), y: w * 0.028)
       }.environment(\.layoutDirection, .leftToRight).contentShape(Rectangle()).gesture(
-        DragGesture(minimumDistance: 0).onChanged {
+        DragGesture(minimumDistance: 0).updating(dragging) { _, state, _ in state = true }.onChanged
+        {
           seek(($0.location.x / w - 0.0809) * span / 0.8382)
         }
       )

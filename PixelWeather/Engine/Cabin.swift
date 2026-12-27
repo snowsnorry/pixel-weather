@@ -18,25 +18,30 @@ struct Cabin {
 
   init?(frame: Frame) {
     guard let hour = frame.localHour else { return nil }
-    let lamp = frame.lamp
+    let lamp = frame.lamp * frame.cabinDimmer
     let h = frame.moment.scene
     let morning = ease(4.5, 5.4, h) * ease(7, 6, h)
     let evening = ease(12, 16, hour)
     // The solar clock wraps during the night. Keep evening rooms lit
     // through that wrap until their local bedtime, even in polar darkness.
     let dusk = h < 6 ? 24 : h
-    right = lamp * evening * ease(18.9, 19.4, dusk) * ease(22, 21.6, hour)
-    left = lamp * max(morning, evening * ease(19.6, 20.1, dusk) * ease(23.6, 23.2, hour))
+    right = max(frame.sillLight, lamp * evening * ease(18.9, 19.4, dusk) * ease(22, 21.6, hour))
+    left = max(frame.roomLight, lamp * max(morning, evening * ease(19.6, 20.1, dusk) * ease(23.6, 23.2, hour)))
     attic = lamp * evening * ease(20.3, 20.9, dusk) * ease(23.1, 22.7, hour)
 
     let t = frame.elapsed
     let fire = noise(t * 2.2, 11) * 0.7 + noise(t * 5, 23) * 0.3
-    hearth = lamp * (0.9 + (fire - 0.5) * 0.2 * Self.heat(at: frame.temperature))
+    hearth = frame.stokingFire ? 1 :
+      lamp * (0.9 + (fire - 0.5) * 0.2 * Self.heat(at: frame.temperature))
 
     // One short crossing per quiet interval. Leave the overnight lamp alone.
     let cycle = Int(t / 71)
     let age = t - Double(cycle) * 71 - 18 - 24 * hashCell(cycle, 35)
-    if left > 0.8 && (0..<1.4).contains(age) {
+    if frame.watchingStorm {
+      silhouette = 187
+    } else if let x = frame.passingShadow {
+      silhouette = x
+    } else if !frame.fisherOutside && left > 0.8 && (0..<1.4).contains(age) {
       let p = age / 1.4
       silhouette = 183 + 8 * (cycle.isMultiple(of: 2) ? p : 1 - p)
     } else {

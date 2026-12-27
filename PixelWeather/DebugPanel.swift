@@ -2,6 +2,8 @@ import SwiftUI
 
 struct DebugPanel: View {
   @Binding var scene: DebugScene
+  @Binding var life: LakeControls
+  @Binding var editingTime: Bool
   let close: () -> Void
   @State private var tab = Tab.weather
   @Environment(\.locale) private var locale
@@ -10,6 +12,7 @@ struct DebugPanel: View {
     case weather = "Weather"
     case wind = "Wind"
     case time = "Time & lake"
+    case life = "Life"
   }
 
   private let accent = Color(hex: 0x8ddcd8)
@@ -32,6 +35,7 @@ struct DebugPanel: View {
           case .weather: weather
           case .wind: wind
           case .time: time
+          case .life: lifeControls
           }
         }
         .padding(.vertical, 4)
@@ -67,6 +71,7 @@ struct DebugPanel: View {
       Menu {
         ForEach(DebugScene.Preset.allCases, id: \.self) { preset in
           Button {
+            life = LakeControls()
             scene = preset.scene
           } label: {
             Text(verbatim: preset.rawValue)
@@ -79,6 +84,7 @@ struct DebugPanel: View {
         }.frame(minHeight: 44)
       }.accessibilityIdentifier("scene.presets")
       Button {
+        life = LakeControls()
         scene = DebugScene()
       } label: {
         Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44)
@@ -86,6 +92,100 @@ struct DebugPanel: View {
       .accessibilityLabel(Text(verbatim: "Reset scene"))
       .accessibilityIdentifier("scene.reset")
     }.fontWeight(.semibold)
+  }
+
+  private func actionButtons(_ group: LakeAction.Group) -> some View {
+    ForEach(LakeAction.allCases.filter { $0.group == group }, id: \.self) { action in
+      Button {
+        life.seed = 21
+        life.action = action
+        life.restart += 1
+        life.inspect = true
+      } label: {
+        Text(verbatim: action.rawValue)
+      }
+    }
+  }
+
+  private var lifeControls: some View {
+    VStack(spacing: 0) {
+      HStack {
+        Menu {
+          Button {
+            life.action = nil
+          } label: {
+            Text(verbatim: "Automatic")
+          }
+          actionButtons(.common)
+          ForEach(LakeAction.Group.allCases.dropFirst(), id: \.self) { group in
+            Menu { actionButtons(group) } label: { Text(verbatim: group.rawValue) }
+          }
+        } label: {
+          HStack(spacing: 5) {
+            Text(verbatim: life.action?.rawValue ?? "Automatic")
+            Image(systemName: "chevron.up.chevron.down").font(.caption2.bold())
+          }.frame(minHeight: 44)
+        }.accessibilityIdentifier("life.action")
+        Spacer()
+        Button {
+          life.restart += 1
+        } label: {
+          Text(verbatim: "Replay")
+        }
+        .accessibilityIdentifier("life.replay")
+        Button {
+          life.seed = Int.random(in: 1...9999)
+          life.restart += 1
+        } label: {
+          Text(verbatim: "New visit")
+        }
+        .accessibilityIdentifier("life.visit")
+      }
+      HStack {
+        Picker(selection: $life.speed) {
+          Text(verbatim: "Ⅱ").tag(0).accessibilityLabel(Text(verbatim: "Pause life"))
+          ForEach([1, 5, 10, 60], id: \.self) { speed in
+            Text(verbatim: "\(speed)×").tag(speed)
+          }
+        } label: {
+          Text(verbatim: "Observation speed")
+        }
+        .pickerStyle(.segmented)
+        Button {
+          life.speed = 0
+          life.steps += 1
+        } label: {
+          Text(verbatim: "Step")
+        }
+        .accessibilityIdentifier("life.step")
+        Button {
+          life.speed = 0
+          life.skips += 1
+        } label: {
+          Text(verbatim: "Next")
+        }
+        .accessibilityIdentifier("life.next")
+      }.frame(minHeight: 44)
+      HStack {
+        Toggle(isOn: $life.inspect) { Text(verbatim: "Inspector") }
+        Toggle(isOn: $life.guides) { Text(verbatim: "Guides") }
+      }.frame(minHeight: 44)
+      if let action = life.action {
+        Button {
+          life.rainAhead = false
+          life.restart += 1
+          scene = action.rehearsal
+        } label: {
+          Text(verbatim: "Set matching weather and time").frame(minHeight: 44)
+        }
+        .accessibilityIdentifier("life.match")
+      }
+      Toggle(isOn: $life.rainAhead) { Text(verbatim: "Rain in next hour") }
+        .frame(minHeight: 44).accessibilityIdentifier("life.rainAhead")
+      Stepper(value: $life.seed, in: 1...9999) {
+        Text(verbatim: "Visit seed  \(life.seed)").monospacedDigit()
+      }.frame(minHeight: 44)
+    }
   }
 
   private var weather: some View {
@@ -159,7 +259,8 @@ struct DebugPanel: View {
       let date = scene.date.addingTimeInterval(scene.hour * 3600)
       let clock = date.formatted(
         Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: .gmt))
-      slider("Time", $scene.hour, 0...24, step: 1.0 / 60, display: clock)
+      slider(
+        "Time", $scene.hour, 0...24, step: 1.0 / 60, display: clock, editing: { editingTime = $0 })
       HStack {
         Text(verbatim: "Lake").frame(width: 90, alignment: .leading)
         Picker(selection: $scene.terrain) {
@@ -176,16 +277,20 @@ struct DebugPanel: View {
 
   private func slider(
     _ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, step: Double = 1,
-    unit: String = "", display: String? = nil
+    unit: String = "", display: String? = nil, editing: @escaping (Bool) -> Void = { _ in }
   ) -> some View {
     let reading =
       display ?? value.wrappedValue.formatted(
         .number.precision(.fractionLength(0...1)).locale(locale)) + unit
     return HStack(spacing: 8) {
       Text(verbatim: title).frame(width: 90, alignment: .leading).accessibilityHidden(true)
-      Slider(value: value, in: range, step: step) { Text(verbatim: title) }
-        .accessibilityValue(Text(verbatim: reading))
-        .accessibilityIdentifier("scene." + title)
+      Slider(value: value, in: range, step: step) {
+        Text(verbatim: title)
+      } onEditingChanged: {
+        editing($0)
+      }
+      .accessibilityValue(Text(verbatim: reading))
+      .accessibilityIdentifier("scene." + title)
       Text(verbatim: reading).monospacedDigit().foregroundStyle(accent)
         .frame(width: 78, alignment: .trailing).accessibilityHidden(true)
     }

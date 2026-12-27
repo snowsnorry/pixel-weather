@@ -41,6 +41,9 @@ struct WeatherScene: View {
   var paused = false
   var still = false
   var stillMotion: SceneMotion?
+  var lake: LakeSession?
+  var seeking = false
+  var debug: LakeControls?
 
   var body: some View {
     if still {
@@ -62,7 +65,14 @@ struct WeatherScene: View {
         height: Int(ceil(size.height / pixel)), header: Int(ceil(headerHeight / pixel)))
       let scale = size.width / 688
       ctx.scaleBy(x: scale, y: scale)
-      painter.draw(&ctx, frame, base, time, grid, stillMotion: stillMotion)
+      let pose =
+        lake?.sample(
+          frame: frame, time: time, seeking: seeking, paused: paused || phase != .active,
+          debug: debug, flash: painter.previousFlash) ?? LakePose.resting(frame)
+      painter.draw(&ctx, frame, base, time, grid, stillMotion: stillMotion, pose: pose)
+      if let debug {
+        pose.inspect(&ctx, grid: grid, debug: debug, seeking: seeking, reduced: reduced)
+      }
     }.accessibilityHidden(true)
   }
 }
@@ -153,11 +163,13 @@ private final class Painter {
   private var printTime = -1.0
   private var landscape: Landscape?
   private var previous: Frame?, image: Image?, visible = [Bool]()
-  private var previousFlash: Lightning?
+  private(set) var previousFlash: Lightning?
   private var snowGlints: SnowGlints?
   private var sun: SkyDisk?
+  private var boat: BoatPose?
+  private var reeds = Set<Int>()
+  private var terrainGust = Gust()
   private var starField: StarField?
-  private let eventSeed = Int.random(in: 0...1_000_000)
   private var seed = 59
   private func random() -> Double {
     seed = seed * 16807 % 2_147_483_647
@@ -168,8 +180,18 @@ private final class Painter {
   }
   func draw(
     _ ctx: inout GraphicsContext, _ frame: Frame, _ base: Color, _ time: Double, _ grid: SceneGrid,
-    stillMotion: SceneMotion? = nil
+    stillMotion: SceneMotion? = nil, pose snapshot: LakePose? = nil
   ) {
+    let pose = snapshot ?? LakePose.resting(frame)
+    var frame = frame
+    frame.route = pose.route
+    frame.fisherOutside = pose.fisherOutside
+    frame.stokingFire = pose.stokingFire
+    frame.roomLight = pose.roomLight
+    frame.sillLight = pose.sillLight
+    frame.passingShadow = pose.passingShadow
+    frame.cabinDimmer = pose.action == .fox ? 1 - ease(0,1.8,pose.age)*ease(10,7,pose.age) : 1
+    frame.watchingStorm = pose.alarm.map { (0.65..<2.1).contains($0) } ?? false
     if landscape?.grid != grid {
       landscape = Landscape(grid: grid)
       previous = nil
@@ -188,13 +210,15 @@ private final class Painter {
     let elapsed = motion.elapsed, drift = motion.drift
     let m = frame.moment
     let w = frame.weather
-    let flash = Lightning(time: elapsed, storm: w.storm)
+    let flash = Lightning(time: pose.stagedFlash ? pose.age : elapsed, storm: w.storm)
     let skyChanged = previous?.moment != m || previous?.weather != w || previous?.phase != frame.phase
       || previous?.wind != frame.wind || previous?.towardViewer != frame.towardViewer
     if skyChanged { starField = landscape.starField(for: frame) }
     if flash != previousFlash || elapsed - printTime >= 0.08 || skyChanged
+      || abs((previous?.route?.progress ?? 0) - pose.route.progress) > 0.03
       || previous?.frozen != frame.frozen || previous?.localHour != frame.localHour
-      || previous?.temperature != frame.temperature
+      || previous?.temperature != frame.temperature || previous?.watchingStorm != frame.watchingStorm
+      || previous?.fisherOutside != frame.fisherOutside || previous?.stokingFire != frame.stokingFire
     {
       let p = landscape.render(motion.applying(to: frame), lightning: flash, stars: starField)
       previousFlash = flash
@@ -202,6 +226,9 @@ private final class Painter {
       visible = p.sky
       snowGlints = p.snowGlints
       sun = p.sun
+      boat = p.boat
+      terrainGust = motion.gust
+      reeds.removeAll(keepingCapacity: true)
       previous = frame
       printTime = elapsed
     }
@@ -226,21 +253,54 @@ private final class Painter {
     snowGlints?.draw(time: t, windSpeed: speed, drift: driftSnow, plot: snowPixel)
     func eventPixel(_ x: Int, _ y: Int, _ ink: SceneEvent.Ink, _ opacity: Double) {
       let rect = CGRect(x: Double(x) * cell, y: Double(y) * cell, width: cell, height: cell)
-      let color = ink == .light ? Color(hex: 0xfff6d5) : Color.ink
-      ctx.fill(Path(rect), with: .color(color.opacity(opacity)), style: FillStyle(antialiased: false))
+      let color: Color = switch ink {
+      case .light: Color(hex: 0xfff6d5)
+      case .dark: Color.ink
+      case .feather: Color(hex: 0xb4926d)
+      }
+      ctx.fill(
+        Path(rect), with: .color(color.opacity(opacity)), style: FillStyle(antialiased: false))
     }
-    SceneEvent(time: t, frame: frame, seed: eventSeed)?.draw(
-      grid: grid, sky: visible, plot: eventPixel)
+    let water = pose.waterPose
+    if let age = water.jumpAge {
+      SceneEvent(age: age, frame: frame, seed: water.seed)?.draw(
+        grid: grid, sky: visible, plot: eventPixel)
+    }
+    let skyEvent = pose.skyPose
+    if let skyEvent, skyEvent.action == .meteor {
+      SceneEvent(age: skyEvent.age, frame: frame, seed: skyEvent.seed, meteor: true)?.draw(
+        grid: grid, sky: visible, plot: eventPixel)
+    }
     var chimney = ctx
     chimney.translateBy(x: 0, y: shore - 358)
     smoke(
       &chimney, t, hour < 6 || hour >= 20 || w.rain + w.storm > 0.5,
-      heat: Cabin.heat(at: frame.temperature))
-    RoofBird.draw(time: t, frame: frame, seed: eventSeed, grid: grid, plot: eventPixel)
+      heat: pose.stokingFire ? 1 : Cabin.heat(at: frame.temperature))
+    let roof = pose.detail?.pose(pose.plan) ?? pose
+    if roof.action == .roof {
+      var birdFrame = frame
+      birdFrame.gust = motion.gust
+      RoofBird.draw(age: roof.age, frame: birdFrame, seed: roof.seed, grid: grid, plot: eventPixel)
+    }
+    if pose.duckPose != nil && reeds.isEmpty {
+      reeds = landscape.foregroundReeds(terrainGust)
+    }
+    pose.drawShore(
+      grid: grid, frame: frame, boat: boat,
+      hidesDuck: { x, y in
+        let index = y * 276 + x
+        return landscape.onBank(index) || self.reeds.contains(index)
+      }
+    ) { x, y, hex, opacity in
+      let rect = CGRect(x: Double(x) * cell, y: Double(y) * cell, width: cell, height: cell)
+      ctx.fill(
+        Path(rect), with: .color(Color(hex: hex).opacity(opacity)),
+        style: FillStyle(antialiased: false))
+    }
     if w.drops > 0 {
       // Batch the rain into a handful of ink levels, keeping the pixel edges crisp.
       var paths = [Path](repeating: Path(), count: 8)
-      Rain(grid: grid, frame: frame, motion: motion).draw(points: points) { x, y, width, opacity in
+      Rain(grid: grid, frame: frame, motion: motion, boat: boat).draw(points: points) { x, y, width, opacity in
         let level = Int((opacity * 8).rounded())
         if level > 0 {
           let rect = CGRect(
@@ -267,23 +327,27 @@ private final class Painter {
       }
     }
     if w.fog > 0 { fog(&ctx, m.scene, w.fog, shore, height) }
-    Fireflies.draw(grid: grid, frame: frame, time: t, speed: speed) { x, y, light in
+    Fireflies.draw(grid: grid, frame: frame, time: t, speed: speed, disturbance: pose.plan.heron ? 0 : water.startle) { x, y, light in
       let core = CGRect(x: Double(x) * cell, y: Double(y) * cell, width: cell, height: cell)
       let style = FillStyle(antialiased: false)
       if light > 0.45 {
         var glow = Path(core.insetBy(dx: -cell, dy: 0))
         glow.addRect(core.insetBy(dx: 0, dy: -cell))
-        ctx.fill(glow, with: .color(Color(hex: 0xffc333).opacity((light - 0.45) * 0.55)), style: style)
+        ctx.fill(
+          glow, with: .color(Color(hex: 0xffc333).opacity((light - 0.45) * 0.55)), style: style)
       }
       ctx.fill(Path(core), with: .color(Color(hex: 0xffed83).opacity(light)), style: style)
     }
-    if let flock = Flock(time: t, frame: frame, seed: eventSeed) {
+    if let skyEvent, skyEvent.action != .meteor,
+       let flock = Flock(age: skyEvent.age, frame: frame, seed: skyEvent.seed,
+                         migration: skyEvent.action == .migration) {
       var path = Path()
       flock.draw(grid: grid, sun: sun) { x, y, wing in
         for k in -4...4 {
           let j = Double(k)
-          path.addRect(
-            CGRect(x: x + 2 * j, y: y - (abs(j) * wing).rounded(), width: 3, height: 2))
+          let elbow = abs(k) == 2 ? 1.0 : 0.0
+          let rise = (abs(j) * wing + elbow).rounded()
+          path.addRect(CGRect(x: x + 2 * j, y: y - rise, width: 3, height: k == 0 ? 3 : 2))
         }
       }
       ctx.fill(path, with: .color(Color(hex: 0x193849).opacity(flock.opacity)))
@@ -356,7 +420,8 @@ private final class Painter {
     _ height: Double
   ) {
     let field = self.field
-    let t = motion.elapsed, drift = motion.drift
+    let t = motion.elapsed
+    let drift = motion.drift
     func sample(_ x: Double, _ y: Double) -> Double {
       let ix = Int(floor(x))
       let iy = Int(floor(y))
@@ -406,6 +471,45 @@ private final class Painter {
       }
       layer.fill(
         Path(CGRect(x: 0, y: 0, width: 688, height: height)), with: .color(color.opacity(opacity)))
+    }
+  }
+}
+
+extension LakePose {
+  fileprivate func inspect(
+    _ context: inout GraphicsContext, grid: SceneGrid, debug: LakeControls,
+    seeking: Bool, reduced: Bool
+  ) {
+    let cell = 688.0 / 276
+    if debug.guides {
+      var route = Path()
+      for (x, y) in [(149, 142), (179, 142), (191, 140), (208, 138), (193, 116), (Heron.x, Heron.water(grid) - grid.extraSky)] {
+        let point = CGPoint(x: Double(x) * cell, y: Double(y + grid.extraSky) * cell)
+        if x == 149 || y == 116 || x == Heron.x {
+          route.move(to: point)
+        } else {
+          route.addLine(to: point)
+        }
+        route.addRect(CGRect(x: point.x - 4, y: point.y - 4, width: 8, height: 8))
+        route.move(to: point)
+      }
+      context.stroke(route, with: .color(.cyan), lineWidth: 1.5)
+    }
+    if debug.inspect || blocked {
+      let label = reduced ? "Reduce Motion · still" : seeking ? "Forecast preview" : status
+      let clock = action == nil
+        ? String(format: " · Next check in %.2fs", remaining)
+        : String(format: "  %.2fs  +%.2fs", age, remaining)
+      let layers = [crossing, sky, detail].compactMap { $0 }.map {
+        String(format: "%@ %.1fs", $0.action.rawValue, $0.age)
+      }
+      let extra = layers.isEmpty ? "" : "\n" + layers.joined(separator: " · ")
+      let text = Text(verbatim: label + (blocked || seeking || reduced ? "" : clock + extra))
+        .font(.system(size: 19, weight: .medium, design: .monospaced)).foregroundColor(.white)
+      let height = layers.isEmpty ? 40.0 : 64.0
+      let box = CGRect(x: 12, y: Double(grid.height) * cell - height - 10, width: 664, height: height)
+      context.fill(Path(roundedRect: box, cornerRadius: 9), with: .color(.black.opacity(0.75)))
+      context.draw(text, at: CGPoint(x: box.midX, y: box.midY))
     }
   }
 }

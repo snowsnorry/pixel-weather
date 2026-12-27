@@ -187,6 +187,17 @@ struct Frame: Equatable {
   var elapsed = 0.0
   var drift = 0.0, wind = 0.0, wave = 0.0, towardViewer = 0.0, depthDrift = 0.0
   var gust = Gust()
+  var lakeTime: LakeTime?
+  var incomingWeather = false
+  var recentRain = false
+  var roomLight = 0.0
+  var sillLight = 0.0
+  var passingShadow: Double?
+  var cabinDimmer = 1.0
+  var watchingStorm = false
+  var route: BoatRoute?
+  var fisherOutside = false
+  var stokingFire = false
 
   var daytimeFog: Double {
     weather.fog * ease(8.4, 9.6, moment.scene) * (1 - ease(18.4, 20, moment.scene))
@@ -196,6 +207,7 @@ struct Pixels {
   let rgba: [UInt32], sky: [Bool]
   var snowGlints: SnowGlints?
   var sun: SkyDisk?
+  var boat: BoatPose?
   var image: CGImage {
     let bytes = rgba.withUnsafeBytes { Data($0) }
     return CGImage(
