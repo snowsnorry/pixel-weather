@@ -195,6 +195,7 @@ struct Frame: Equatable {
 struct Pixels {
   let rgba: [UInt32], sky: [Bool]
   var snowGlints: SnowGlints?
+  var sun: SkyDisk?
   var image: CGImage {
     let bytes = rgba.withUnsafeBytes { Data($0) }
     return CGImage(

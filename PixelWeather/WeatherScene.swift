@@ -155,6 +155,7 @@ private final class Painter {
   private var previous: Frame?, image: Image?, visible = [Bool]()
   private var previousFlash: Lightning?
   private var snowGlints: SnowGlints?
+  private var sun: SkyDisk?
   private var starField: StarField?
   private let eventSeed = Int.random(in: 0...1_000_000)
   private var seed = 59
@@ -178,7 +179,6 @@ private final class Painter {
     let cell = 688.0 / 276
     let height = Double(grid.height) * cell
     let shore = Double(grid.shore) * cell
-    let header = Double(grid.header) * cell
     if let stillMotion {
       motion = stillMotion
     } else {
@@ -201,6 +201,7 @@ private final class Painter {
       image = Image(decorative: p.image, scale: 1).interpolation(.none)
       visible = p.sky
       snowGlints = p.snowGlints
+      sun = p.sun
       previous = frame
       printTime = elapsed
     }
@@ -276,19 +277,16 @@ private final class Painter {
       }
       ctx.fill(Path(core), with: .color(Color(hex: 0xffed83).opacity(light)), style: style)
     }
-    if w.clear > 0 && (9...17).contains(hour) {
+    if let flock = Flock(time: t, frame: frame, seed: eventSeed) {
       var path = Path()
-      for bird in 0...2 {
-        let i = Double(bird)
-        let x = floor(wrap(t * 32 + 54 + i * 27, 850)) - 105
-        let y = (header + (shore - header) * 0.34 + sin(t * 0.6 + i) * 7 + i * 10).rounded()
+      flock.draw(grid: grid, sun: sun) { x, y, wing in
         for k in -4...4 {
           let j = Double(k)
           path.addRect(
-            CGRect(x: x + 2 * j, y: y - (abs(j) * sin(t * 5 + i)).rounded(), width: 3, height: 2))
+            CGRect(x: x + 2 * j, y: y - (abs(j) * wing).rounded(), width: 3, height: 2))
         }
       }
-      ctx.fill(path, with: .color(Color(hex: 0x193849).opacity(w.clear)))
+      ctx.fill(path, with: .color(Color(hex: 0x193849).opacity(flock.opacity)))
     }
     ctx.fill(
       Path(CGRect(x: 0, y: height - 64, width: 688, height: 64)),

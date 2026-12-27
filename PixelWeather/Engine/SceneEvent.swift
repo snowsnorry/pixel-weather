@@ -125,6 +125,74 @@ struct SceneEvent {
   }
 }
 
+/// Distant birds use the original 688-unit overlay, including its wing span.
+struct Flock {
+  private let id, count: Int
+  private let age, distance, spacing, sunset: Double
+  let opacity: Double
+
+  init?(time: Double, frame: Frame, seed: Int) {
+    let h = frame.moment.scene
+    guard time >= 2, frame.weather.clear > 0, frame.moment.solar != nil else { return nil }
+    opacity = frame.weather.clear * ease(7, 8.5, h) * ease(20.5, 20, h)
+    guard opacity > 0 else { return nil }
+
+    // Leave room for the slowest group to clear the far edge before the
+    // next interval. The first pass starts just after the widget animation.
+    let cycle = Int(time / 52)
+    id = seed + cycle
+    let delay = cycle == 0 ? 2 : 16 * hashCell(id, 101)
+    age = time - Double(cycle) * 52 - delay
+    guard age >= 0 else { return nil }
+    distance = age * (29 + 10 * hashCell(id, 102))
+    count = 1 + Int(5 * hashCell(id, 103))
+    spacing = 29 + 7 * hashCell(id, 104)
+    guard distance < 714 + Double(count - 1) * spacing else { return nil }
+    sunset = hashCell(id, 105) < 0.38 ? ease(17.6, 18.55, h) * ease(20.3, 19.5, h) : 0
+  }
+
+  func draw(grid: SceneGrid, sun: SkyDisk?, plot: (Double, Double, Double) -> Void) {
+    let cell = 688.0 / 276
+    let top = Double(grid.header) * cell
+    let room = Double(grid.shore - grid.header - 80) * cell
+    var level = top + room * (0.32 + 0.36 * hashCell(id, 106))
+    let right = hashCell(id, 107) < 0.5
+    let tilt = hashCell(id, 108) < 0.5 ? -1.0 : 1.0
+    let wedge = count > 2 && hashCell(id, 109) < 0.6
+    if sunset > 0, let sun {
+      // Guide the whole formation through the upper half of the setting sun.
+      let depth = Double(wedge ? count / 2 : count - 1) * spacing
+      let middle = distance - 11 - depth / 2
+      let x = right ? middle : 688 - middle
+      let center = 2 * sun.x * cell
+      let ridge = Double(grid.shore - 92) * cell
+      let target = min(2 * sun.y - 6, Double(grid.shore - 36)) * cell
+      let dip = ease(180, center, x) * ease(690, center, x)
+      level = mix(level, mix(ridge, target, dip), sunset)
+    }
+    for bird in 0..<count {
+      let i = Double(bird)
+      let phase = hashCell(id, 110 + bird) * 2 * .pi
+      // In a wedge, two birds share each rank on opposite sides of the leader.
+      let rank = wedge ? Double((bird + 1) / 2) * (bird.isMultiple(of: 2) ? 1 : -1)
+        : i - Double(count - 1) / 2
+      let trail = wedge ? abs(rank) * spacing + rank * 2 : i * spacing
+      let along = distance - 11 - trail + 4 * sin(age * 0.55 + phase)
+      guard along > -11, along < 699 else { continue }
+      let x = right ? along : 688 - along
+      let offset = tilt * rank * (11 + 2 * sin(age * 0.48 + phase))
+      var y = level + 6 * sin(along / 135 + tilt)
+      y += (offset + 4 * sin(age * 0.83 + phase)) * min(1, room / 128)
+
+      // Three strokes per bird, then a short glide with slightly raised tips.
+      let beat = wrap(age * (0.78 + 0.18 * hashCell(id, 120 + bird)) + phase, 4.4)
+      let flap = ease(0, 0.3, beat) * ease(3, 2.7, beat)
+      let wing = mix(0.28, sin(beat * 2 * .pi), flap)
+      plot(x.rounded(), y.rounded(), wing)
+    }
+  }
+}
+
 /// A sparrow visits the ridge of the cabin roof between pond events.
 enum RoofBird {
   static func draw(

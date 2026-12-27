@@ -377,7 +377,7 @@ struct Landscape {
       boat.draw(frame: f, night: night, palette: rgb, pixels: &pixels)
       vegetation.drawReeds(f.gust, ink: rgb[0], pixels: &pixels)
     }
-    return Pixels(rgba: pixels, sky: open, snowGlints: snowGlints)
+    return Pixels(rgba: pixels, sky: open, snowGlints: snowGlints, sun: sun)
   }
 }
 

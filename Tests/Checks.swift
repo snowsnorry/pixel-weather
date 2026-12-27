@@ -56,6 +56,7 @@ struct Example: Decodable {
     checkProjectedSky()
     checkLightning()
     checkSceneEvents()
+    checkFlock()
     checkRoofBird()
     checkRain()
     checkDriftingSnow()
@@ -705,6 +706,73 @@ private func checkProjectedSky() {
   let original = landscape.render(upright)
   precondition(tilted.sky == original.sky && tilted.rgba != original.rgba)
   print("Verified card skies, stellar tints, planet positions and crescent orientation")
+}
+
+private func checkFlock() {
+  let day = DebugScene.Preset.summer.scene.makeDay()
+  let noon = day.frame(at: 12)
+  let evening = day.frame(at: 18.75)
+  var rain = noon
+  rain.weather = Blend(rain: 1, drops: 1)
+  precondition(Flock(time: 0, frame: noon, seed: 1) == nil)
+  precondition(Flock(time: 12, frame: rain, seed: 1) == nil)
+  precondition(Flock(time: 12, frame: day.frame(at: 0), seed: 1) == nil)
+
+  for grid in [SceneGrid(height: 216, header: 24), SceneGrid(height: 422, header: 110)] {
+    let landscape = Landscape(grid: grid)
+    let sun = landscape.render(evening).sun!
+    let cell = 688.0 / 276
+    var counts = Set<Int>(), directions = Set<Int>(), gaps = Set<Int>()
+    var crossings = 0, previous = -1, active = false
+    for tick in 0..<5400 {
+      let t = Double(tick) / 10
+      let flock = Flock(time: t, frame: noon, seed: 5)
+      if flock != nil && !active {
+        if previous >= 0 { gaps.insert(tick - previous) }
+        previous = tick
+      }
+      active = flock != nil
+    }
+    precondition(gaps.count >= 3 && gaps.min()! > 300)
+    for seed in 0..<32 {
+      var first: Double?, last = 0.0, glide = 0, longest = 0, largest = 0
+      var wings = Set<Int>()
+      for tick in 20...330 {
+        let t = Double(tick) / 10
+        guard let flock = Flock(time: t, frame: noon, seed: seed) else { continue }
+        var positions = [(Double, Double)]()
+        flock.draw(grid: grid, sun: nil) { x, y, wing in
+          precondition(y - 4 >= Double(grid.header) * cell)
+          precondition(y + 6 < Double(grid.shore - 80) * cell)
+          precondition(abs(wing) <= 1)
+          precondition(positions.allSatisfy { abs(x - $0.0) >= 19 || abs(y - $0.1) >= 6 })
+          if positions.isEmpty {
+            glide = wing == 0.28 ? glide + 1 : 0
+            longest = max(longest, glide)
+            wings.insert(Int((wing * 4).rounded()))
+          }
+          positions.append((x, y))
+          if first == nil { first = x }
+          last = x
+        }
+        largest = max(largest, positions.count)
+        positions.removeAll(keepingCapacity: true)
+        Flock(time: t, frame: evening, seed: seed)?.draw(grid: grid, sun: sun) { x, y, _ in
+          precondition(positions.allSatisfy { abs(x - $0.0) >= 19 || abs(y - $0.1) >= 6 })
+          positions.append((x, y))
+          if hypot(x / cell - 2 * sun.x, y / cell - 2 * sun.y) < 2 * sun.r,
+            y / cell < Double(landscape.skyline(at: Int(x / cell)))
+          { crossings += 1 }
+        }
+      }
+      precondition(longest >= 10 && wings.contains(-4) && wings.contains(4))
+      precondition(abs(last - first!) > 680)
+      counts.insert(largest)
+      directions.insert(last > first! ? 1 : -1)
+    }
+    precondition(counts == Set(1...5) && directions.count == 2 && crossings > 0)
+  }
+  print("Verified flock size, spacing, directions, glides, pauses and sunset crossings")
 }
 
 private func checkRoofBird() {
