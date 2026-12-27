@@ -53,8 +53,8 @@ struct Gust: Equatable {
     phase - travel * ((x - 0.5) * across + (row - 0.5) * depth * 0.65)
   }
 
-  func at(x: Double, row: Double) -> Double {
-    pulse(age(x: x, row: row), radius: width)
+  func at(x: Double, row: Double, lag: Double = 0) -> Double {
+    pulse(age(x: x, row: row) - lag, radius: width)
   }
 
   // The baseline bend persists between peaks. Crowns lag behind the water

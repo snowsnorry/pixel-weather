@@ -209,17 +209,19 @@ private final class Painter {
     let hour = Int(m.scene.rounded()) % 24
     let t = elapsed
     starField?.paint(&ctx, time: t, sky: visible, cell: cell)
+    func snowPixel(_ x: Int, _ y: Int, _ opacity: Double) {
+      let rect = CGRect(x: Double(x) * cell, y: Double(y) * cell, width: cell, height: cell)
+      ctx.fill(Path(rect), with: .color(.white.opacity(opacity)), style: FillStyle(antialiased: false))
+    }
     let driftSnow = DriftingSnow(frame: frame, motion: motion)
     if let snow = driftSnow {
+      snow.drawSummit(landscape: landscape, frame: frame, plot: snowPixel)
       let lake = landscape.driftingIce(snow, frame: frame)
       let ice = Image(decorative: lake.image, scale: 1).interpolation(.none)
       ctx.draw(ice, in: CGRect(x: 0, y: shore, width: 688, height: height - shore))
     }
     let speed = hypot(frame.wind, frame.towardViewer)
-    snowGlints?.draw(time: t, windSpeed: speed, drift: driftSnow) { x, y, opacity in
-      let rect = CGRect(x: Double(x) * cell, y: Double(y) * cell, width: cell, height: cell)
-      ctx.fill(Path(rect), with: .color(.white.opacity(opacity)), style: FillStyle(antialiased: false))
-    }
+    snowGlints?.draw(time: t, windSpeed: speed, drift: driftSnow, plot: snowPixel)
     if let event = SceneEvent(time: t, frame: frame, seed: eventSeed) {
       let light = Color(hex: 0xfff6d5)
       event.draw(grid: grid, sky: visible) { x, y, ink, opacity in

@@ -88,6 +88,8 @@ struct Landscape {
   static let card = Landscape()
   static let cardRows = 84
 
+  func skyline(at x: Int) -> Int { Int(edge[x] * 2) }
+
   private func nightLevel(_ h: Double) -> Double {
     1 - ease(4.6, 6.4, h) * (1 - ease(19.4, 21, h))
   }

@@ -57,6 +57,7 @@ struct Example: Decodable {
     checkSceneEvents()
     checkRain()
     checkDriftingSnow()
+    checkSummitSnow()
     checkSnowGlints()
     checkVegetation()
     checkEventDays()
@@ -843,6 +844,41 @@ private func checkDriftingSnow() {
     precondition(counts.min() == 0 && counts.max()! > 100)
   }
   print("Verified drifting snow on cold ice, gusts and wind direction across both axes")
+}
+
+private func checkSummitSnow() {
+  let day = DebugScene.Preset.driftingSnow.scene.makeDay()
+  for grid in [SceneGrid(), SceneGrid(height: 422, header: 110)] {
+    let landscape = Landscape(grid: grid)
+    for wind in [-18.0, 0, 6, 11] {
+      var frame = day.frame(at: 12), motion = SceneMotion()
+      frame.wind = wind
+      frame.towardViewer = wind == 0 ? 14 : 0
+      var counts = [Int]()
+      var releaseRows = Set<Int>()
+      for tick in 1...150 {
+        motion.advance(to: Double(tick) / 30, frame: frame)
+        let snow = DriftingSnow(frame: frame, motion: motion)!
+        var count = 0
+        snow.drawSummit(landscape: landscape, frame: frame) { x, y, opacity in
+          let distance = wind < 0 ? 95 - x : x - 96
+          precondition((0...28).contains(distance))
+          precondition((56...75).contains(y - grid.extraSky))
+          let edge = landscape.skyline(at: x)
+          if abs(y - edge) <= 1 { releaseRows.insert(edge - grid.extraSky) }
+          precondition(opacity > 0 && opacity < 0.7)
+          count += 1
+        }
+        counts.append(count)
+      }
+      precondition(counts.min() == 0 && counts.max()! <= 24)
+      precondition(abs(wind) > 6 ? counts.max()! >= 10 : counts.max() == 0)
+      if abs(wind) > 6 {
+        precondition(releaseRows.count >= 5 && releaseRows.contains(62) && releaseRows.max()! >= 69)
+      }
+    }
+  }
+  print("Verified sparse gusts of snow anchored to the summit in both wind directions")
 }
 
 private func checkSnowGlints() {

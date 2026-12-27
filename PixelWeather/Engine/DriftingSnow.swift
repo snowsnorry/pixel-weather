@@ -1,7 +1,6 @@
 import Foundation
 
-/// A wind-aligned field over the lake. The banks stay fixed while two
-/// layers of snow slide past one another and break up into fine streaks.
+/// Windblown powder on the frozen lake and on the summit.
 struct DriftingSnow {
   private let motion: SceneMotion
   private let amount, steady, gale, across, depth: Double
@@ -24,6 +23,39 @@ struct DriftingSnow {
     across = motion.horizontal / speed
     depth = motion.towardViewer / speed
     self.motion = motion
+  }
+
+  // Peel snow off the crest and the downwind shoulder. Lower on the
+  // slope the grains settle sooner, leaving a broken, tapered fan.
+  func drawSummit(
+    landscape: Landscape, frame: Frame, plot: (_ x: Int, _ y: Int, _ opacity: Double) -> Void
+  ) {
+    let wind = abs(motion.horizontal)
+    guard wind > 6 else { return }
+    let h = frame.moment.scene
+    let daylight = ease(4.5, 6.5, h) * ease(21.75, 19.75, h)
+    let strength = amount * ease(6, 11, wind) * (0.25 + 0.75 * daylight)
+      * (1 - 0.6 * frame.weather.flakes)
+    guard strength > 0.04 else { return }
+
+    let direction = across > 0 ? 1 : -1
+    let crest = across > 0 ? 96 : 95
+    let reach = (21 + 7 * gale) * abs(across)
+    for i in 0..<18 {
+      let offset = i % 9
+      let origin = crest + direction * offset
+      let slope = Double(offset) / 8
+      let p = wrap(hashCell(i, 81) + motion.snowTravel / (56 + 23 * hashCell(i, 82)), 1)
+      let gust = motion.gust.at(x: Double(origin) / 276, row: 0, lag: p * 0.32)
+      let opacity = strength * gust * ease(0, 0.09, p) * ease(1, 0.24, p)
+      guard opacity > 0.04 else { continue }
+      let distance = Int((reach * (1 - 0.48 * slope) * p).rounded())
+      let x = origin + direction * distance
+      let lift = (2 + 4 * hashCell(i, 83)) * p * (2 - p) - (3 + 3 * slope) * p * p
+      let y = landscape.skyline(at: origin) - Int(lift.rounded())
+      plot(x, y, 0.68 * opacity)
+      if distance > 0 && i % 3 == 0 { plot(x - direction, y, 0.35 * opacity) }
+    }
   }
 
   private struct Row {
