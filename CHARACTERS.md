@@ -19,7 +19,7 @@ Counts describe the intended scale of a visit. Keep the same fisher and cat. Tre
 | Fish | Local activity in patches | Open water, particularly morning and evening | Feeding jumps, droplets, paired rings above a moving shadow at night, schools fleeing a paw, beak or dive, bites and escapes |
 | Fisher | 1 | Daytime outside, morning and evening chores, indoors at night | A passing silhouette in the left window at night, door, greeting, chopping wood, tending the hearth, lighting a lantern, inspecting tracks, watering flowers, filling a feeder, collecting the bucket and fishing from the jetty, boat or ice |
 | Fireflies | Small groups | Warm, dry, calm twilight or night near reeds | Independent pulses near the reeds, a local scatter when the frog jumps and a group the cat can follow on the far bank |
-| Mallards | 1–5, sometimes a family | Daylight, open lake and banks | A pair in the colder seasons, an adult and three young in spring and summer. The family can swim together or wait for a straggler. An adult can warn the cat during the wait. Pairs close ranks during alarms |
+| Mallards | 1–3 adults or a family | Daylight, open lake and banks | Adults paddle in or land mid-lake, then swim away or take flight. The nearer crossing features a pair in colder seasons or a mother with three young in spring and summer. She can wait for a straggler and warn the cat |
 | Frog | 1–3 | Warm evenings, damp weather, small rock and reeds | Watches an insect, jumps, scatters nearby lights and resurfaces in the reeds and dives away from the heron |
 | Insects | Individuals or a swarm | Warm daylight or a lamp after dark | A beetle, dragonfly, gnats, moth and butterfly tied to nearby actors or props |
 | Fox | 1 | Night or dawn, forest edge, bank, winter crossing | Approaches from the trees, pauses at the house and turns back. Sniffs and flicks its white-tipped tail. Leaves tracks on ice |
@@ -38,7 +38,7 @@ Judge the silhouettes in a complete 276-column landscape first. Magnification he
 | Sparrow | Three pixels across and a movable head or wing pixel in the existing resting pose. A tiny hop or turn is enough |
 | Heron | Slate wing, pale S-shaped neck, dark plume, warm bill and long legs. Pose B stands 19 pixels tall at the left reeds. Pose D crouches to 16 pixels to hunt. Trailing legs and folded neck in flight |
 | Fish | Dark back, pale belly, forked tail. A suggestion of a head at the surface, then a pitched arc and a broken shadow |
-| Mallards | Low profile, contrasting head, pale neck and small bill. Roughly 9 × 5 nearby. Ducklings about 4 × 3 with shorter wakes |
+| Mallards | Mid-lake adults are 8 × 4 afloat and 10 pixels long in flight. Look for the drake’s green head, pale collar and chestnut breast or the hen’s warm brown flank and dark eye stripe. Nearby adults are roughly 9 × 5 and ducklings about 4 × 3 with shorter wakes |
 | Frog and insects | A crouch about 6 × 4, extended hind legs in flight, eyes above water. Butterfly about 5 × 4, dragonfly horizontal, moth a fleck of light |
 | Fireflies | A bright point with a restrained halo. Keep the central reflection clear |
 | Distant birds and osprey | A few strokes suggest changing wing angles. The osprey has a lean side profile, white crown, dark eye stripe and angular wings. It folds into the dive and reaches forward with its talons before impact |
@@ -129,9 +129,10 @@ The person glimpsed through the window, the figure on the path and the rower are
 
 ### Mallards
 
-1. **Arrive and swim.** Paddle at four source pixels per second with short wakes. Follow the adult in a line. Sometimes let one youngster lag and catch up while the others wait. Drift, tuck a head under a wing or rest on land.
-2. **Feed.** Tip tail-up, dive, resurface elsewhere, scatter fish, investigate a person with food or gather near the jetty. A nearby heron may give way.
-3. **Protect and depart.** Steer clear of a boat, bunch at an alarm, place the adult between a youngster and a cat or fox, flap a warning, reunite and swim off. A departing flock runs over the water before takeoff. Leave in cold conditions.
+1. **Cross the middle of the lake.** One to three adults paddle in from either edge or glide down to the center. Stagger the landings and leave short wakes. Swim out or run across the surface and take flight. A diving osprey sends the adults into the air. Keep families away from the flock and the osprey.
+2. **Arrive and swim.** Paddle at four source pixels per second with short wakes. Follow the adult in a line. Sometimes let one youngster lag and catch up while the others wait. Drift, tuck a head under a wing or rest on land.
+3. **Feed.** Tip tail-up, dive, resurface elsewhere, scatter fish, investigate a person with food or gather near the jetty. A nearby heron may give way.
+4. **Protect and depart.** Steer clear of a boat, bunch at an alarm, place the adult between a youngster and a cat or fox, flap a warning, reunite and swim off. A departing flock runs over the water before takeoff. Leave in cold conditions.
 
 ### Frog
 
@@ -176,7 +177,7 @@ Read each row in both directions where applicable. A cue needs plausible distanc
 | Insect approaches a perch, light or water | Frog, fish, sparrow or cat takes interest | A lunge, flight or chase interrupts another activity |
 | Fireflies rise or scatter | Local cat watches, reed movement alarms frog | A failed swat, a dive or a return to quiet |
 | Fox stalks or crosses | Ducks bunch, frog dives, deer listens, cat arches | Fox retreats or keeps walking, tracks remain |
-| Owl or osprey passes | Sparrow hides, flock splits, ducks gather, fish dive | Birds regroup, water goes quiet |
+| Owl or osprey passes | Sparrow hides, flock splits, adult mallards take flight at the plunge, fish dive | Birds regroup, water goes quiet |
 | A flock flushes from the trees | Sparrow hides, heron straightens | A second bird takes off or simply watches |
 
 ## Twenty possible chains
@@ -201,7 +202,7 @@ Each chain has a [Debug rehearsal and checkpoints](IMPLEMENTATION.md#reproducing
 | 14 · After rain | Eaves still drip → sparrow bathes → cat steps outside and approaches → roof drop lands → cat jumps → bird flies | The cat refuses to wet its paws |
 | 15 · Roof slide | Roof snow + warming sun or hearth → small sheet slips → bird flutters, cat steps back → little mound | Only a few drops fall |
 | 16 · Night visitor | Windows darken → fox crosses ice → cat at window → fox pauses and retreats → tracks remain → fisher inspects prints | Show just the tracks if recent context supports them |
-| 17 · Shadow overhead | Osprey circles → flock breaks → sparrow hides, ducks gather → dive and splash → fish scatter → osprey climbs away | A high pass without diving |
+| 17 · Shadow overhead | Osprey circles → flock breaks → sparrow hides → ducks take off as the osprey dives → splash → fish scatter → osprey climbs away | A high pass without diving |
 | 18 · Winter fishing | Fisher takes box → footprints → cat follows to bank → hole and catch → cat reaches at water's edge, slips and retreats | Cat waits at the window |
 | 19 · Feeder | Fisher adds seed → two sparrows compete → crumbs fall → one hops down → cat takes interest | Both birds feed and leave safely |
 | 20 · Quiet dawn | Deer emerges from mist to drink → window lights → deer listens → door opens → person and deer pause → deer fades into trees | A light alone turns the deer's head |

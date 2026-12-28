@@ -172,6 +172,7 @@ extension LakePose {
     }
   }
 
+  static let plungeStart = 4.0
   var dives: Bool { action == .osprey && hashCell(seed, 91) < 0.78 }
 
   // The osprey has a long tapered hand, a narrow body and a dark eye stripe.
@@ -208,13 +209,13 @@ extension LakePose {
     }
 
     let y: Int
-    if age < 4 {
+    if age < Self.plungeStart {
       let arc = 16 * sin(.pi * age / 4) + 8 * ease(1.65, 2.45, age) - 4 * ease(3, 4, age)
       y = shore - 81 - Int(arc.rounded())
     } else if !dive {
       y = shore - 85 - Int(12 * sin(.pi * (age - 4) / 7))
     } else if age < 5.8 {
-      let t = (age - 4) / 1.8
+      let t = (age - Self.plungeStart) / (5.8 - Self.plungeStart)
       y = Int(mix(Double(shore - 85), Double(surface - 4), t * (0.16 + 0.84 * t)).rounded())
     } else {
       let depth = 4 * ease(5.8, 5.94, age)

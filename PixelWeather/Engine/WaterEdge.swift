@@ -14,7 +14,9 @@ extension LakePose {
   // its cat halfway through a walk. Other actors can work through the visit.
   func canShareLake(with candidate: LakeAction, seed: Int, elapsed: Double = 0) -> Bool {
     switch candidate {
-    case .ducks, .rowing, .osprey: return false
+    case .ducks, .mallards, .rowing: return false
+    // Only an established adult flock can be surprised by an incoming osprey.
+    case .osprey: return action == .mallards && age >= 5
     case .fish, .dragonfly: return clearsJump(candidate, seed: seed, elapsed: elapsed)
     case .roof, .flock, .migration, .nest, .frog, .watering, .wood:
       return true
@@ -31,16 +33,24 @@ extension LakePose {
   // travel even a straggler moves forward, so only the two endpoints matter.
   func clearsJump(_ action: LakeAction, seed: Int, elapsed: Double = 0) -> Bool {
     guard let start = action.jumpStart(seed) else { return true }
-    var family = self
     let landing = start + SceneEvent.flightTime - elapsed
     guard landing > 0 else { return true }
-    family.age += max(0, start - elapsed)
+    let launch = age + max(0, start - elapsed)
+    let reach = SceneEvent.jumpRadius + 5 + 4  // Fish body and mallard bill.
+    if self.action == .mallards {
+      let flock = MallardFlock(seed: self.seed)
+      let tail = flock.x(flock.count - 1, age: launch)
+      let lead = flock.x(0, age: age + landing)
+      let center = SceneEvent.center(seed)
+      return center + reach < min(tail, lead) || center - reach > max(tail, lead)
+    }
+    var family = self
+    family.age = launch
     let sign = swimsRight ? 1 : -1
     let tail = sign * family.duckX - (plan.season.brood ? 33 + Int(family.lag.rounded()) : 11)
     family.age = age + landing
     let lead = sign * family.duckX
     let center = sign * SceneEvent.center(seed)
-    let reach = SceneEvent.jumpRadius + 5 + 4  // Fish body and mallard bill.
     return center + reach < tail || center - reach > lead
   }
 
@@ -107,13 +117,6 @@ extension LakePose {
       right = age >= 24
       gap = 9
       depth = 14
-    case .osprey where dives:
-      time = age
-      duration = 11
-      center = between(0, 5, 54, 65) - between(6, 11, 0, 14)
-      right = age < 5
-      gap = 12 - Int(6 * ease(3, 5.6, age) * ease(10, 7, age))
-      depth = 16
     case .thunder where startledBirds > 0:
       time = age
       duration = 4.4

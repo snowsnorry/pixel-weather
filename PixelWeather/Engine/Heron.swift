@@ -161,7 +161,10 @@ extension LakePose {
       ? ease(4.75, 6.45, frogTime) * ease(8.25, 7.2, frogTime)
       : hunting ? ease(0.9, 1.53, reach) * ease(2.9, 2.2, reach) : 0
     let strike = heronStrikes ? reach - 1.8 : nil
-    let passing = duckPose.map { abs($0.duckX - Heron.x) < 21 } ?? false
+    let passing = duckPose.map { ducks in
+      let x = ducks.action == .mallards ? mallardRoute.x(0, age: ducks.age) : ducks.duckX
+      return abs(x - Heron.x) < 21
+    } ?? false
     Heron.draw(
       grid: grid, age: idleTime ?? age, step: Int((3 * advance).rounded()), hunting: hunting,
       strike: strike, alert: passing || (flushedHeron && age > logs.alarm), pixel: pixel)

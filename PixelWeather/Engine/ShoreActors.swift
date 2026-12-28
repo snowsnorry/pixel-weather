@@ -204,7 +204,11 @@ extension LakePose {
     drawVisitor(grid: grid, frame: frame, stamp: stamp, pixel: pixel)
     if let ducks, !frame.frozen {
       drawingDucks = true
-      ducks.swim(grid: grid, stamp: stamp, pixel: pixel)
+      if ducks.action == .mallards {
+        mallardRoute.draw(age: ducks.age, shore: shore, stamp: stamp, pixel: pixel)
+      } else {
+        ducks.swim(grid: grid, stamp: stamp, pixel: pixel)
+      }
       drawingDucks = false
     }
     // The local pair reacts to the boat even during an independent fish jump.

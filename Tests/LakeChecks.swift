@@ -12,6 +12,7 @@ func checkLakeLife() {
   let day = DebugScene.Preset.summer.scene.makeDay()
   let noon = day.frame(at: 12)
   checkReedsAndMallards(noon)
+  checkMallardFlock(noon)
   checkQuietReeds()
   checkAutomaticCrossing(noon)
   checkStartOrder(LakePlan(noon, showHeron: true))
@@ -242,7 +243,7 @@ func checkLakeLife() {
     precondition(lastX == 151 && landscape.render(ice).boat == nil)
   }
 
-  for action in [LakeAction.ducks, .frog] {
+  for action in [LakeAction.ducks, .mallards, .frog] {
     precondition(!action.available(LakePlan(ice), ice) && !action.available(LakePlan(storm), storm))
     precondition(action.available(plan, noon))
   }
@@ -652,7 +653,8 @@ func checkLakeLife() {
       }
       precondition(events.count <= 3 && Set(events.map(\.action)).count == events.count)
       for event in last.events where !events.contains(where: { $0.seed == event.seed }) {
-        precondition(event.age + 0.10001 >= event.action.duration(seed: event.seed))
+        let end = event.action == .mallards ? last.mallardRoute.duration : event.action.duration(seed: event.seed)
+        precondition(event.age + 0.10001 >= end)
         if event.pose(plan).jumpAge != nil {
           quietUntil[SceneEvent.landing(event.seed) / 40] = tick + 150
         }
@@ -695,7 +697,12 @@ func checkLakeLife() {
     for stop in initial.stops {
       buttons.skips += 1
       let held = session.sample(frame: source, time: 100, debug: buttons)
-      precondition(held.events.count == 1)
+      if action == .osprey {
+        precondition(held.sky == nil && held.detail == nil)
+        precondition(held.crossing?.action == (stop < 7 ? .mallards : nil))
+      } else {
+        precondition(held.events.count == 1)
+      }
       precondition(held.action == action && abs(held.age - stop) < 0.0001, action.rawValue)
       precondition(session.sample(frame: source, time: 100, debug: buttons) == held)
     }
@@ -1056,7 +1063,7 @@ private func checkReedsAndMallards(_ noon: Frame) {
     precondition(sign * (pose.duckX - start) >= 320 && pose.lag == 0)
   }
   precondition(directions.count == 2)
-  for action in [LakeAction.osprey, .thunder, .rowing] {
+  for action in [LakeAction.thunder, .rowing] {
     var pose = LakePose(plan: plan, action: action, seed: 21, earlyReturn: true)
     var positions = [Int]()
     for tick in 0..<Int(action.duration(seed: 21) * 30) {
@@ -1068,6 +1075,81 @@ private func checkReedsAndMallards(_ noon: Frame) {
     }
     precondition(positions.count > 30)
     for (x, next) in zip(positions, positions.dropFirst(30)) { precondition(abs(x - next) <= 4) }
+  }
+}
+
+private func checkMallardFlock(_ noon: Frame) {
+  let plan = LakePlan(noon)
+  let family = LakePose(plan: plan, crossing: LakeActivity(action: .ducks, seed: 21, age: 12))
+  let flock = LakePose(plan: plan, crossing: LakeActivity(action: .mallards, seed: 21, age: 7))
+  precondition(!family.admits(.mallards, seed: 21) && !family.admits(.osprey, seed: 21))
+  precondition(!flock.admits(.ducks, seed: 21) && flock.admits(.osprey, seed: 21))
+  precondition(!flock.admits(.rowing, seed: 21))
+  let visitor = LakePose(plan: plan, action: .osprey, seed: 21, age: 5)
+  precondition(!visitor.admits(.ducks, seed: 21) && !visitor.admits(.mallards, seed: 21))
+
+  var counts = Set<Int>(), routes = Set<Int>(), plumage = Set<Bool>()
+  for seed in 1...96 {
+    let path = MallardFlock(seed: seed)
+    counts.insert(path.count)
+    routes.insert((path.right ? 4 : 0) + (path.fliesIn ? 2 : 0) + (path.takeoff.isFinite ? 1 : 0))
+    let sign = path.right ? 1 : -1
+    for i in 0..<path.count {
+      plumage.insert(path.drake(i))
+      var previous = path.x(i, age: 0)
+      precondition(path.right ? previous < -4 : previous > 279)
+      for tick in 1...Int(path.duration * 30) {
+        let age = Double(tick) / 30
+        let x = path.x(i, age: age)
+        precondition((0...2).contains(sign * (x - previous)))
+        if i > 0 { precondition(sign * (path.x(i - 1, age: age) - x) >= 12) }
+        previous = x
+      }
+      precondition(path.right ? previous > 279 : previous < -4)
+    }
+  }
+  precondition(counts == [1, 2, 3] && routes == Set(0...7) && plumage == [false, true])
+
+  // An automatic visitor interrupts the actual swim. A high pass leaves it untouched.
+  for seed in [14, 33] {
+    let session = LakeSession()
+    var controls = LakeControls(seed: seed, speed: 0)
+    func sample() -> LakePose { session.sample(frame: noon, time: 1, debug: controls) }
+    var pose = sample()
+    for _ in 1...90 {
+      controls.steps += 15
+      pose = sample()
+      if pose.action == .osprey { break }
+    }
+    guard let swim = pose.crossing else { preconditionFailure("Missing flock") }
+    precondition(pose.action == .osprey && swim.action == .mallards && pose.dives == (seed == 14))
+    let original = MallardFlock(seed: swim.seed)
+    let route = pose.mallardRoute
+    for tick in 0..<330 {
+      let t = Double(tick) / 30
+      let age = swim.age + t
+      let current = sample()
+      if age < route.duration {
+        precondition(current.crossing?.seed == swim.seed && abs(current.crossing!.age - age) < 0.0001)
+        if t < 4 || !pose.dives {
+          precondition(current.mallardRoute.x(0, age: age) == original.x(0, age: age))
+        }
+        if tick == 174 {
+          var bodies = 0
+          current.mallardRoute.draw(age: age, shore: 142, stamp: { rows, _, y, _ in
+            if rows[0].count > 5 {
+              bodies += 1
+              precondition(pose.dives ? y < 142 : y > 142)
+            }
+          }, pixel: ignoreFinePixel)
+          precondition(bodies == original.count)
+        }
+      } else {
+        precondition(pose.dives && current.crossing == nil)
+      }
+      controls.steps += 1
+    }
+    precondition((sample().crossing == nil) == pose.dives)
   }
 }
 
@@ -1231,7 +1313,7 @@ private func checkStartOrder(_ plan: LakePlan) {
   func starting(_ action: LakeAction, seed: Int) -> LakePose {
     let event = LakeActivity(action: action, seed: seed)
     if action.inSky { return LakePose(plan: plan, sky: event) }
-    if action == .ducks { return LakePose(plan: plan, crossing: event) }
+    if action.isCrossing { return LakePose(plan: plan, crossing: event) }
     if action.isDetail(seed: seed) { return LakePose(plan: plan, detail: event) }
     return event.pose(plan)
   }

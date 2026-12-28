@@ -74,6 +74,7 @@ enum LakeAction: String, CaseIterable {
   case pierFishing = "Jetty fishing"
   case wood = "Firewood"
   case rowing = "Boat trip"
+  case mallards = "Mallard flock"
   case ducks = "Mallard family"
   case frog = "Frog in the reeds"
   case iceFishing = "Ice fishing"
@@ -97,6 +98,7 @@ enum LakeAction: String, CaseIterable {
   case nightWatch = "Passing the window"
   case ripples = "Night ripples"
 
+  var isCrossing: Bool { self == .ducks || self == .mallards }
   var inSky: Bool { self == .flock || self == .migration || self == .meteor }
   var visitor: Bool { self == .fox || self == .deer || self == .owl || self == .osprey }
 
@@ -130,7 +132,7 @@ enum LakeAction: String, CaseIterable {
     case .pierFishing: plan.fishing
     case .wood: plan.daylight && !plan.sheltered && frame.temperature < 16
     case .rowing: plan.fishing && !frame.incomingWeather
-    case .ducks: plan.daylight && !plan.sheltered && !frame.frozen && frame.temperature > 4
+    case .ducks, .mallards: plan.daylight && !plan.sheltered && !frame.frozen && frame.temperature > 4
     case .frog:
       plan.warm && frame.weather.storm < 0.1 && frame.weather.drops < 0.45
         && hypot(frame.wind, frame.towardViewer) < 5
@@ -182,6 +184,7 @@ enum LakeAction: String, CaseIterable {
     case .pierFishing: (LakePose.leavesBucket(seed) ? 39 : 21) + FishingTrip(seed: seed).extra
     case .wood: Woodcutting(seed: seed).home + 2
     case .rowing: 36 + FishingTrip(seed: seed).extra
+    case .mallards: MallardFlock(seed: seed).duration
     case .ducks: (plan?.season.brood ?? true) && LakePose.waitsForYoung(seed) ? 87 : 81
     case .frog: (LakePose.frogJumps(seed) ? 9 : 6) + LakePose.frogDelay(seed)
     case .iceFishing: 23 + FishingTrip(seed: seed).extra
@@ -258,7 +261,7 @@ struct LakePose: Equatable {
   var sky: LakeActivity?
   var detail: LakeActivity?
 
-  var duckPose: LakePose? { action == .ducks ? self : crossing?.pose(plan) }
+  var duckPose: LakePose? { action?.isCrossing == true ? self : crossing?.pose(plan) }
   var skyPose: LakePose? { action?.inSky == true ? self : sky?.pose(plan) }
 
   var waterPose: LakePose {
@@ -313,12 +316,12 @@ struct LakePose: Equatable {
       return detail == nil && (crossing == nil || sky == nil)
         && allowsDetail(LakeActivity(action: candidate, seed: seed))
     }
-    if candidate == .ducks {
+    if candidate.isCrossing {
       guard sky == nil || detail == nil else { return false }
-      let family = LakePose(plan: plan, action: .ducks, seed: seed)
-      if let action, !family.canShareLake(with: action, seed: self.seed, elapsed: age) { return false }
+      let swim = LakePose(plan: plan, action: candidate, seed: seed)
+      if let action, !swim.canShareLake(with: action, seed: self.seed, elapsed: age) { return false }
       guard let detail else { return true }
-      return family.canShareLake(with: detail.action, seed: detail.seed, elapsed: detail.age)
+      return swim.canShareLake(with: detail.action, seed: detail.seed, elapsed: detail.age)
     }
     guard action == nil else { return false }
     if candidate == .osprey && sky != nil { return false }
@@ -442,6 +445,11 @@ struct LakePose: Equatable {
       if doorTime < 7.6 { return "Walk on ice" }
       if doorTime < Self.drillingTime { return age < 10 ? "Open the hole" : "Pack up" }
       return lineStatus(since: Self.drillingTime)
+    case .mallards:
+      let flock = MallardFlock(seed: seed)
+      if age >= flock.takeoff { return "Taking off" }
+      if flock.fliesIn && age < 5 { return age < 3.6 ? "Flying in" : "Landing" }
+      return "Swimming"
     case .ducks where guarding: return "Mother spreads wings"
     case .ducks where !plan.season.brood: return "Mallard pair"
     case .ducks: return lag > 3 ? "Waiting for duckling" : "Family swims on"
@@ -563,11 +571,7 @@ final class LakeSession {
       }
       if let forced, !blocked {
         index = 1
-        return store(
-          LakePose(
-            plan: plan, action: forced, seed: visit,
-            remaining: forced.duration(seed: visit, plan: plan),
-            stagedFlash: forced == .thunder))
+        return store(rehearsal(forced, seed: visit, plan: plan))
       }
       return store(
         LakePose(
@@ -588,6 +592,10 @@ final class LakeSession {
     current.remaining -= dt
     current.age += dt
     if current.crossing?.advance(dt, plan: plan, frame: frame) == false {
+      current.crossing = nil
+    } else if current.dives, let flock = current.crossing, flock.action == .mallards,
+      flock.age >= current.mallardRoute.duration
+    {
       current.crossing = nil
     }
     if current.sky?.advance(dt, plan: plan, frame: frame) == false {
@@ -652,13 +660,15 @@ final class LakeSession {
     let action: LakeAction
     let seed: Int
     if let forced {
-      action = forced
-      seed = roll
+      return store(rehearsal(forced, seed: roll, plan: plan))
     } else {
       let guest = elapsed >= visitorAfter && hashCell(roll, 81) < 0.08
+      // Both kinds of swim share the original crossing probability.
+      let crossing: LakeAction = hashCell(roll, 231) < 0.5 ? .mallards : .ducks
       func candidates(visitors: Bool) -> [LakeActivity] {
         LakeAction.allCases.compactMap { candidate in
           guard candidate.visitor == visitors, candidate.available(plan, frame) else { return nil }
+          if candidate.isCrossing && candidate != crossing { return nil }
           // Try one alternate encounter before dropping a blocked jump. The same
           // seed drives the landing, the heron, the fisher and the quiet patch.
           var id = roll
@@ -697,7 +707,7 @@ final class LakeSession {
         current.sky = selected
         return store(current)
       }
-      if action == .ducks {
+      if action.isCrossing {
         current.crossing = selected
         return store(current)
       }
@@ -705,8 +715,20 @@ final class LakeSession {
     return store(
       LakePose(
         plan: plan, action: action, seed: seed, remaining: action.duration(seed: seed, plan: plan),
-        stagedFlash: forced == .thunder, crossing: current.crossing,
+        crossing: current.crossing,
         sky: current.sky, detail: current.detail))
+  }
+
+  private func rehearsal(_ action: LakeAction, seed: Int, plan: LakePlan) -> LakePose {
+    var pose = LakePose(
+      plan: plan, action: action, seed: seed, remaining: action.duration(seed: seed, plan: plan),
+      stagedFlash: action == .thunder)
+    // Rehearse both the dive and the harmless high pass with ducks already afloat.
+    if action == .osprey {
+      let flock = MallardFlock(seed: seed)
+      pose.crossing = LakeActivity(action: .mallards, seed: seed, age: flock.midLake)
+    }
+    return pose
   }
 
   private func rememberSplash(_ event: LakePose) {
@@ -745,7 +767,7 @@ extension LakePose {
     case .perch: return [2, 4, 6, 7.6, 10.4]
     case .snowSlide: return [0.6, 1.45, 1.7, 2.1, 3.2]
     case .osprey:
-      return dives ? [1.6, 2.38, 3.9, 5.2, 5.72, 5.8, 5.96, 6.3, 8.5] : [1.6, 2.38, 3.9, 6.3, 8.5]
+      return dives ? [1.6, 2.38, 3.9, 4.5, 5.2, 5.72, 5.8, 5.96, 6.3, 8.5] : [1.6, 2.38, 3.9, 6.3, 8.5]
     case .migration: return [4, 9, 14, 18]
     case .feeder:
       return [2, 4.5, 6, 8] + (feederBirds > 1 ? [spillTime + 0.2] : []) + [11, 13.5]
@@ -777,6 +799,7 @@ extension LakePose {
     case .window: return [0.4, windowStart + 0.2, windowEnd + 0.2, action.duration(seed: seed) - 0.3]
     case .ripples: return surfacing.stops(after: 0.35)
     case .lantern: return [2, 4] + mothVisits.stops(after: 0) + [7.8, 10, 13]
+    case .mallards: return MallardFlock(seed: seed).stops
     case .ducks:
       let wait: [Double] = straggler ? [32, 33.5, 34, 36, 39, 84] : []
       let feed = (0..<meals).map { sipTime($0) + 0.75 }

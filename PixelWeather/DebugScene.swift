@@ -176,7 +176,7 @@ extension LakeAction {
     switch self {
     case .jetty, .greeting, .fish, .rowing: .common
     case .curtains, .hearth, .nightWatch, .lantern, .glow, .chores, .bath, .cat, .window, .wood, .perch, .pierFishing: .cabin
-    case .ducks, .frog, .dragonfly, .ripples: .water
+    case .ducks, .mallards, .frog, .dragonfly, .ripples: .water
     case .roof, .flock, .thunder, .meteor: .sky
     case .deer, .fox, .owl, .osprey: .guests
     case .feeder, .watering, .nest, .migration, .snowSlide, .iceFishing: .seasons
