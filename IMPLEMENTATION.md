@@ -90,7 +90,9 @@ A scenario has a participant, eligible places, entry conditions, a few poses wit
 
 ### Fishing pace
 
-The boat, jetty and ice routes use the same three bite opportunities. The first comes 15–28 seconds after casting or opening the hole. A 12–22 second gap and a 28–48 second gap follow in either order. Each bite can land a fish or lose it. The fisher waits a few seconds after the last bite before packing up. An uninterrupted session at the fishing spot takes about 64–115 seconds, excluding travel and any later bucket retrieval.
+The boat, jetty and ice routes each allow zero to five bites. The weights for counts 0 through 5 are 8%, 15%, 24%, 27%, 18% and 8%. Each bite has a 65% chance to land a fish. Even a visit without a single bite lasts about 64–115 seconds at the fishing spot, excluding travel and any later bucket retrieval.
+
+The first bite, if any, comes 15–28 seconds after casting or opening the hole. A three-bite visit has a 12–22 second gap and a 28–48 second gap in either order. On busier visits, extra bites divide the long gap into shorter waits of at least 12 seconds each. The fisher can keep waiting long after the last bite.
 
 The visit seed fixes these times and outcomes. `age` advances through the entire session. `routeAge` holds the travel poses during the extra wait, so walking, rowing, the bucket, the returning sparrow and the cat keep their normal pace. The sky and nearby wildlife continue on their own schedules. An approaching shower can still end a boat trip early.
 
@@ -177,6 +179,8 @@ For simultaneous events, select **Automatic**, enable **Inspector**, set the vis
 ### Reproducing interactions
 
 Choose the named scenario and tap **Set matching weather and time**. The first four favorites are at the top level. These checkpoints use the initial seed 21. Times are observation seconds in the Inspector.
+
+For **Boat trip**, **Jetty fishing** or **Ice fishing**, change **Visit seed** after selecting the scenario. Use **10** for a full wait without a bite, **23** for five landed fish or **56** for five missed bites. **Next** steps through only the actual bites and the route poses.
 
 | Chain | Menu | Scenario | What to check |
 |---|---|---|---|

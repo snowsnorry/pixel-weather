@@ -689,23 +689,40 @@ private func checkReedsAndMallards(_ noon: Frame) {
 
 private func checkFishing(_ noon: Frame, _ winter: Frame) {
   let grid = SceneGrid()
+  var counts = Set<Int>()
   var outcomes = Set<Int>()
   var shortFirst = Set<Bool>()
   for seed in 1...256 {
     let trip = FishingTrip(seed: seed)
-    let a = trip.second - trip.first, b = trip.third - trip.second
-    precondition((15...28).contains(trip.first))
-    precondition((12...22).contains(min(a, b)) && (28...48).contains(max(a, b)))
-    shortFirst.insert(a < b)
-    outcomes.insert([trip.landedFirst, trip.landedSecond, trip.landedThird].filter { $0 }.count)
-    precondition(!trip.hasFish(at: trip.first) && trip.hasFish(at: trip.third + 3) == trip.caught)
+    counts.insert(trip.count)
+    var landed = 0
+    var last = 0.0
+    for index in 0..<trip.count {
+      let bite = trip[index]
+      if index == 0 {
+        precondition((15...28).contains(bite.time))
+      } else {
+        precondition((12...48).contains(bite.time - last))
+      }
+      precondition(trip.bite(at: bite.time - 1) == nil)
+      precondition(trip.bite(at: bite.time + 1)?.landed == bite.landed)
+      precondition(trip.hasFish(at: bite.time) == (landed > 0))
+      if bite.landed { landed += 1 }
+      precondition(trip.hasFish(at: bite.time + 2) == (landed > 0))
+      last = bite.time
+    }
+    if trip.count == 3 {
+      shortFirst.insert(trip[1].time - trip[0].time < trip[2].time - trip[1].time)
+    }
+    precondition(last + 3 <= trip.extra && trip.caught == (landed > 0))
+    outcomes.insert(landed)
   }
-  precondition(outcomes == Set(0...3) && shortFirst.count == 2)
+  precondition(counts == Set(0...5) && outcomes == Set(0...5) && shortFirst.count == 2)
 
   for (action, start) in [(LakeAction.rowing, 14.0), (.pierFishing, 6.7), (.iceFishing, 8.6)] {
     let source = action == .iceFishing ? winter : noon
     let plan = LakePlan(source)
-    for seed in [21, 22, 47] {
+    for seed in [10, 21, 22, 23, 56] {
       let trip = FishingTrip(seed: seed)
       let duration = action.duration(seed: seed)
       let returnTime = action == .pierFishing && LakePose.leavesBucket(seed) ? 24.7 : start
@@ -728,8 +745,22 @@ private func checkFishing(_ noon: Frame, _ winter: Frame) {
           })
         return fish
       }
-      for (time, landed) in [(trip.first, trip.landedFirst), (trip.second, trip.landedSecond),
-                             (trip.third, trip.landedThird)] {
+      if seed == 10 {
+        precondition(trip.count == 0 && !pose.bucket)
+        for second in 0...Int(trip.extra) {
+          precondition(trip.bite(at: Double(second)) == nil && !showsFish(Double(second)))
+          precondition(pose.fisherOutside)
+        }
+        pose.age = trip.extra + 32
+        precondition(!pose.offering && !pose.slip)
+      }
+      if seed == 23 { precondition(trip.count == 5 && (0..<5).allSatisfy { trip[$0].landed }) }
+      if seed == 56 { precondition(trip.count == 5 && !trip.caught) }
+      let stops = pose.stops
+      precondition(stops == stops.sorted() && stops.last! < duration)
+      for index in 0..<trip.count {
+        let (time, landed) = trip[index]
+        precondition(stops.contains(start + time + 1.1))
         precondition(!showsFish(time - 1) && showsFish(time + 1.1) == landed)
         precondition(pose.fisherOutside && pose.doorTime >= start)
         precondition(!showsFish(time + 4))

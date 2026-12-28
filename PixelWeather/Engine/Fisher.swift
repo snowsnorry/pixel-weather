@@ -1,36 +1,70 @@
 import Foundation
 
-/// Seconds from the first cast. The same seed gives the same bites on replay or a skipped frame.
+/// Seconds from the first cast. The seed fixes the schedule without a per-frame random roll.
 struct FishingTrip {
-  let first, second, third: Double
+  let count: Int
   let extra: Double
-  let landedFirst, landedSecond, landedThird: Bool
+  private let seed: Int
+  private let first, short, long: Double
+  private let shortFirst: Bool
 
   init(seed: Int) {
+    self.seed = seed
+    switch hashCell(seed, 118) {
+    case ..<0.08: count = 0
+    case ..<0.23: count = 1
+    case ..<0.47: count = 2
+    case ..<0.74: count = 3
+    case ..<0.92: count = 4
+    default: count = 5
+    }
     first = 15 + floor(14 * hashCell(seed, 110))
-    let short = 12 + floor(11 * hashCell(seed, 111))
-    let long = 28 + floor(21 * hashCell(seed, 112))
-    second = first + (hashCell(seed, 113) < 0.5 ? short : long)
-    third = first + short + long
-    // Each route already includes a few seconds to put away the rod.
-    extra = third + 3 + floor(7 * hashCell(seed, 114))
-    landedFirst = hashCell(seed, 62) < 0.45
-    landedSecond = hashCell(seed, 115) < 0.55
-    landedThird = hashCell(seed, 116) < 0.55
+    short = 12 + floor(11 * hashCell(seed, 111))
+    let minimum = count == 5 ? 40.0 : 28.0
+    long = minimum + floor((49 - minimum) * hashCell(seed, 112))
+    shortFirst = hashCell(seed, 113) < 0.5
+    // Keep the entire wait even when no fish bite.
+    extra = first + short + long + 3 + floor(7 * hashCell(seed, 114))
   }
 
-  var caught: Bool { landedFirst || landedSecond || landedThird }
+  // On busy days split the long gap into two or three irregular waits.
+  // Reserve at least twelve seconds per wait before distributing the slack.
+  private func time(_ index: Int) -> Double {
+    if index == 0 { return first }
+    let parts = max(1, count - 2)
+    let part = shortFirst ? index - 1 : index
+    if part == 0 { return first + short }
+    if part > parts { return first + long + short }
+    let start = shortFirst ? first + short : first
+    if part == parts { return start + long }
+    let slack = long - 12 * Double(parts)
+    let fraction = (Double(part - 1) + hashCell(seed, 118 + part)) / Double(parts - 1)
+    return start + 12 * Double(part) + floor(slack * fraction)
+  }
+
+  subscript(index: Int) -> (time: Double, landed: Bool) {
+    precondition((0..<count).contains(index))
+    return (time(index), hashCell(seed, 62 + index) < 0.65)
+  }
+
+  var caught: Bool { hasFish(at: extra) }
 
   func bite(at time: Double) -> (age: Double, landed: Bool)? {
-    if time < first { return nil }
-    let bite = time >= third ? (third, landedThird)
-      : time >= second ? (second, landedSecond) : (first, landedFirst)
-    return time - bite.0 < 4 ? (time - bite.0, bite.1) : nil
+    for index in 0..<count {
+      let bite = self[index]
+      if time < bite.time { break }
+      if time - bite.time < 4 { return (time - bite.time, bite.landed) }
+    }
+    return nil
   }
 
   func hasFish(at time: Double) -> Bool {
-    (landedFirst && time >= first + 2) || (landedSecond && time >= second + 2)
-      || (landedThird && time >= third + 2)
+    for index in 0..<count {
+      let bite = self[index]
+      if time < bite.time + 2 { break }
+      if bite.landed { return true }
+    }
+    return false
   }
 }
 
@@ -78,7 +112,10 @@ extension LakePose {
     default: return action.stops
     }
     let trip = FishingTrip(seed: seed)
-    let bites = [trip.first, trip.second, trip.third].flatMap { [start + $0 + 0.2, start + $0 + 1.1] }
+    let bites = (0..<trip.count).flatMap { index in
+      let time = start + trip[index].time
+      return [time + 0.2, time + 1.1]
+    }
     return action.stops + bites + home.map { $0 + trip.extra }
   }
 
