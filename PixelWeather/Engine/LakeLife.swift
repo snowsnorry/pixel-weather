@@ -268,6 +268,7 @@ struct LakePose: Equatable {
   var stagedFlash = false
   var earlyReturn = false
   var wetSeconds = 0.0
+  var holeSeconds = 0.0
   var tracks: SnowTrace?
   var crossing: LakeActivity?
   var sky: LakeActivity?
@@ -436,6 +437,7 @@ struct LakePose: Equatable {
 final class LakeSession {
   private var last: Double?
   private var wetSeconds = 0.0
+  private var holeSeconds = 0.0
   private var tracks: SnowTrace?
   private var previous: LakeTime?
   private var controls: LakeControls?
@@ -463,6 +465,7 @@ final class LakeSession {
         || forced == .wood || forced == .ducks)
     guard time > 0, !seeking else {
       wetSeconds = 0
+      holeSeconds = 0
       tracks = nil
       last = nil
       pose = nil
@@ -482,7 +485,10 @@ final class LakeSession {
     let reset =
       moved || old?.restart != debug?.restart || old?.seed != debug?.seed
       || old?.action != forced
-    if !frame.frozen || reset { tracks = nil }
+    if !frame.frozen || reset {
+      tracks = nil
+      holeSeconds = 0
+    }
     if frame.frozen || reset { wetSeconds = 0 }
     if frame.weather.drops > 0.12 && !frame.frozen { wetSeconds = 6 }
     if forced == .bath || wetSeconds > 0 || pose?.action == .bath && !reset {
@@ -554,6 +560,8 @@ final class LakeSession {
       current.detail = nil
     }
     if frame.frozen {
+      // The hole outlasts the walk home, even if a new trail replaces the footprints.
+      holeSeconds = current.drilledHole ? 15 : max(0, holeSeconds - dt)
       if current.action == .iceFishing || current.action == .snowSlide || current.action == .fox {
         tracks = SnowTrace(action: current.action, time: current.age)
       } else if var trace = tracks {
@@ -665,6 +673,7 @@ final class LakeSession {
   private func store(_ value: LakePose) -> LakePose {
     var value = value
     value.wetSeconds = value.action == .bath ? max(0, 6 - value.age) : wetSeconds
+    value.holeSeconds = holeSeconds
     value.tracks = tracks
     pose = value
     return value

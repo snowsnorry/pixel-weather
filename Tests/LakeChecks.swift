@@ -208,6 +208,7 @@ func checkLakeLife() {
   precondition(LakePose(plan: plan, action: .frog, age: 6).startle == 0)
 
   let winter = DebugScene.Preset.ice.scene.makeDay().frame(at: 12)
+  checkIceHole(winter)
   precondition(LakeAction.iceFishing.available(LakePlan(winter), winter))
   precondition(!LakeAction.iceFishing.available(plan, noon))
   controls = LakeControls(action: .iceFishing, seed: 21, speed: 0)
@@ -675,6 +676,58 @@ private func checkReedsAndMallards(_ noon: Frame) {
     }
     precondition(positions.count > 30)
     for (x, next) in zip(positions, positions.dropFirst(30)) { precondition(abs(x - next) <= 4) }
+  }
+}
+
+private func checkIceHole(_ winter: Frame) {
+  let grid = SceneGrid()
+  func opacity(_ pose: LakePose) -> Double {
+    var result = 0.0
+    pose.drawShore(grid: grid, frame: winter) { x, y, color, alpha in
+      if x == 150 && y == grid.shore + 24 && color == 0x101523 { result = alpha }
+    }
+    return result
+  }
+
+  let session = LakeSession()
+  var controls = LakeControls(seed: 32, speed: 0)
+  func sample(_ frame: Frame = winter, seeking: Bool = false) -> LakePose {
+    session.sample(frame: frame, time: 1, seeking: seeking, debug: controls)
+  }
+  _ = sample()
+  controls.skips += 1
+  precondition(sample().action == .iceFishing)
+  var previous = 1.0
+  var overlap = false
+  for second in 1...39 {
+    controls.steps += 30
+    let pose = sample()
+    let alpha = opacity(pose)
+    switch second {
+    case 1...8: precondition(alpha == 0)
+    case 9...28: precondition(alpha == 1)
+    case 29...37:
+      precondition(alpha > 0 && alpha < previous)
+      if second == 33 { precondition(abs(alpha - 0.5) < 0.001) }
+      if pose.action != nil { overlap = true }
+      previous = alpha
+      precondition(sample() == pose)
+    default: precondition(alpha == 0)
+    }
+  }
+  precondition(overlap)
+
+  for seek in [false, true] {
+    controls.restart += 1
+    _ = sample()
+    controls.skips += 1
+    _ = sample()
+    controls.steps += 18 * 30
+    precondition(opacity(sample()) == 1)
+    var frame = winter
+    frame.frozen = seek
+    precondition(opacity(sample(frame, seeking: seek)) == 0)
+    precondition(opacity(sample()) == 0)
   }
 }
 

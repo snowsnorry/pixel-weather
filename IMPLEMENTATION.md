@@ -191,7 +191,7 @@ Choose the named scenario and tap **Set matching weather and time**. The first f
 | 15 | Seasonal scenes | Snow from the roof | The bird lifts off before the slide. The cat jumps clear at 2.1 s. A mound remains |
 | 16 | Rare visitors | Fox at the bank | Watch the windows dim, the fox retreat and the fisher inspect the prints at 14.6 s |
 | 17 | Rare visitors | Osprey dive | A flock splits as the osprey banks. The sparrow hides, the ducks close ranks and fish scatter at impact |
-| 18 | Seasonal scenes | Ice fishing | The fisher sits by the hole at 9.2 s. On the way home the cat slips and retreats at 20.1 s. In severe cold it stays inside |
+| 18 | Seasonal scenes | Ice fishing | The fisher sits by the hole at 9.2 s. The cat can slip at 20.1 s unless it stays inside in severe cold. The hole remains visible throughout the walk home and for five more seconds, then fades over ten seconds independently of the tracks and the next action |
 | 19 | Seasonal scenes | Fill the feeder | At 11 s one bird remains on the tray and the other is on the snow. Look at the right window |
 | 20 | Rare visitors | Deer in the mist | The deer drinks, looks towards the light and pauses with the fisher at the threshold at 7.6 s |
 

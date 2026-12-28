@@ -143,7 +143,7 @@ extension LakePose {
     }
 
     // Mirror the entire stamp, including the single chest pixel.
-    func stamp(_ rows: [String], _ x: Int, _ feet: Int, right: Bool = true) {
+    func drawStamp(_ rows: [String], _ x: Int, _ feet: Int, right: Bool, opacity: Double) {
       let width = rows[0].utf8.count
       for (j, row) in rows.enumerated() {
         for (i, mark) in row.utf8.enumerated() where mark != UInt8(ascii: ".") {
@@ -167,9 +167,13 @@ extension LakePose {
           default: color = 0x101523
           }
           let dx = (right ? i : width - 1 - i) - width / 2
-          pixel(x + dx, feet - rows.count + 1 + j, color)
+          pixel(x + dx, feet - rows.count + 1 + j, color, opacity)
         }
       }
+    }
+
+    func stamp(_ rows: [String], _ x: Int, _ feet: Int, right: Bool = true) {
+      drawStamp(rows, x, feet, right: right, opacity: 1)
     }
 
     if wetSeconds > 0 && frame.weather.drops <= 0.12 {
@@ -185,6 +189,11 @@ extension LakePose {
 
     if frame.frozen {
       tracks?.draw(grid: grid, pixel: pixel)
+      if drilledHole || holeSeconds > 0 {
+        drawStamp(
+          [".LLL.", "#####", ".PPP."], Self.holeX, shore + Self.fishingSpot.depth + 2,
+          right: true, opacity: drilledHole ? 1 : ease(0, 10, holeSeconds))
+      }
       drawWinter(grid: grid, stamp: stamp, pixel: pixel)
     }
     seasonalDetails(grid: grid, stamp: stamp, pixel: pixel)

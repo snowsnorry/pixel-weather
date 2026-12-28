@@ -41,6 +41,11 @@ struct SnowTrace: Equatable {
 }
 
 extension LakePose {
+  static let drillingTime = 8.6
+  static let fishingSpot = SnowTrace.step(7.6)
+  static let holeX = fishingSpot.x - 6
+  var drilledHole: Bool { action == .iceFishing && age > Self.drillingTime }
+
   var slip: Bool {
     action == .iceFishing && caught && plan.catX != nil && hashCell(seed, 90) < 0.65
   }
@@ -99,17 +104,16 @@ extension LakePose {
     stamp(
       tug ? ["..CR", ".RR#", "SJJV", ".JV.", "###."] : [".CR.", "RR#.", ".SJ.", "SJV.", "###."], x,
       feet - 2, true)
-    let hole = x - 6
+    let hole = Self.holeX
     let pull = ease(11.9, 12.5, age) * ease(14.5, 13.5, age)
     let lift = Int(4 * pull)
-    if doorTime > 8.6 {
-      stamp([".LLL.", "#####", ".PPP."], hole, feet + 2, true)
+    if doorTime > Self.drillingTime {
       stroke(hole, feet - 3 - lift, hole, feet - lift, 0xfff0d7, 0.9, pixel)
       if caught && pull > 0.55 {
         stamp(["G#", "P.", ".G"], hole, feet + 1 - lift, true)
       }
     }
-    let tap = doorTime < 8.6 ? Int(2 * sin(age * 17)) : 0
+    let tap = doorTime < Self.drillingTime ? Int(2 * sin(age * 17)) : 0
     stroke(x - 1, feet - 3, hole, feet - 3 - lift + tap, 0x553532, 1, pixel)
   }
 }
