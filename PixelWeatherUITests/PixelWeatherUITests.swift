@@ -58,7 +58,7 @@ final class PixelWeatherUITests: XCTestCase {
       let menu = app.buttons["life.action"]
       let next = app.buttons["life.next"]
       XCTAssertTrue(menu.waitForExistence(timeout: 3))
-      for (action, stops) in [("Sparrow & cat", 4), ("Fisher at the door", 3), ("Fish & heron", 4), ("Boat trip", 5)]
+      for (action, stops) in [("Sparrow & cat", 5), ("Fisher at the door", 3), ("Fish & heron", 4), ("Boat trip", 5)]
       {
         menu.tap()
         app.buttons[action].tap()
@@ -92,11 +92,13 @@ final class PixelWeatherUITests: XCTestCase {
         ("Cabin and jetty", "Jetty fishing", 14),
         ("Seasonal scenes", "Fill the feeder", 6),
         ("Sky and roof", "After the flash", 4),
-        ("Cabin and jetty", "Lantern and moth", 3),
+        ("Cabin and jetty", "Lantern and moth", 4),
         ("Cabin and jetty", "Chasing fireflies", 5),
         ("Cabin and jetty", "First chores", 4),
         ("Cabin and jetty", "After rain", 5),
-        ("Rare visitors", "Fox at the bank", 7),
+        ("Cabin and jetty", "Draw the curtains", 3),
+        ("Cabin and jetty", "Tend the hearth", 3),
+        ("Rare visitors", "Fox at the bank", 8),
       ] {
         if !menu.isHittable { next.swipeDown() }
         menu.tap()

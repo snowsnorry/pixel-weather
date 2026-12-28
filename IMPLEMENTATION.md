@@ -6,7 +6,7 @@ This is a plan for incremental changes to the existing renderer. The product dec
 
 ## Current implementation
 
-[LakeLife.swift](PixelWeather/Engine/LakeLife.swift) schedules 32 scenarios across the eleven stages. All [twenty encounter chains](CHARACTERS.md#twenty-possible-chains) have a playable route. A visit can contain many encounters, with one main action and up to two supporting events at a time. Individual steps can be skipped according to the conditions and seed. The wider behavior catalog also contains optional ideas beyond these chains.
+[LakeLife.swift](PixelWeather/Engine/LakeLife.swift) schedules 34 scenarios across the eleven stages. All [twenty encounter chains](CHARACTERS.md#twenty-possible-chains) have a playable route. A visit can contain many encounters, with one main action and up to two supporting events at a time. Individual steps can be skipped according to the conditions and seed. The wider behavior catalog also contains optional ideas beyond these chains.
 
 - `LakeTime` carries the interpolated instant and local offset. `LakePlan` samples the cat's resting place and the heron's presence in three-hour windows. Place coordinates and the local day provide stable variation. A widget or still view samples this plan directly.
 - `LakeSession` belongs to the current dashboard across layout changes. When conditions permit, it starts an opening action after 1.6–3 seconds. Each automatic start schedules the next decision 7–13 seconds later. If nothing fits, retry after three seconds. A recent splash quiets its own patch for 15 seconds. Meteors wait at least 45 seconds after the last trail fades. Rare visitors share a 65-second break after departure. Seeking discards the visit. There is no background job or saved session.
@@ -14,10 +14,10 @@ This is a plan for incremental changes to the existing renderer. The product dec
 - [Encounters.swift](PixelWeather/Engine/Encounters.swift) shares one cat location between the sill, indoors and the path. Dawn, dusk, warm nights and a clearing shower each have their own route. The previous hourly sample can supply evidence of rain during the next half hour. A live transition can also leave six seconds of wet eaves. Debug supplies this cue when rehearsing **After rain**.
 - [Fisher.swift](PixelWeather/Engine/Fisher.swift) shares the walk, threshold, rod and float between chores and fishing. [BoatTrip.swift](PixelWeather/Engine/BoatTrip.swift) samples two half-hour windows beginning between 07:00 and 08:00 and between 16:00 and 17:00 local time. The first and last eighths of each window map to the outbound and return journeys. The middle maps to fishing, keeping the hull in the same position in a widget and a live scene even when their catch timings differ. The scheduler can also start a trip during an eligible visit.
 - The next forecast sample can suppress departure or prompt an early turn. Mirroring the trip age preserves the hull's position on the way home. If the line is already out, the fisher reels in first. The hurried return displaces a pair of ducks and skips the food offer. Ice cancels the trip. The same cached hull anchors the rower, oar, reflection, wake and rain exclusions. The original, unoccupied hull remains available to the isolated landscape reference tests.
-- [WaterEdge.swift](PixelWeather/Engine/WaterEdge.swift) draws the mallards and the frog. The family takes 87 seconds to cross, including six seconds waiting near the jetty. In Automatic, the swim shares observation time with the rest of the lake. Exclude another crossing, the boat trip and the osprey during the swim. When the family will warn the cat, choose a scenario that leaves the cat free from 30.6 to 36.8 seconds. The route passes behind the heron on short grids. Short alarm reactions use a pair surfacing and diving locally. [WinterLife.swift](PixelWeather/Engine/WinterLife.swift) stores one expiring trail or snow mound. New snow speeds its disappearance. Eave drips can continue for six observation seconds after rain stops.
+- [WaterEdge.swift](PixelWeather/Engine/WaterEdge.swift) draws the mallards and the frog. Pairs and families swim at four source pixels per second. A crossing takes 81 seconds, or 87 if a duckling falls behind and the family waits for six seconds. Only a straggler can trigger the confrontation with the cat. In Automatic, the swim shares observation time with the rest of the lake. Exclude another crossing, the boat trip and the osprey during the swim. When the family will warn the cat, choose a scenario that leaves the cat free from 30.6 to 36.8 seconds. The route passes behind the heron on short grids. Short alarm reactions use a pair surfacing and diving locally. [WinterLife.swift](PixelWeather/Engine/WinterLife.swift) stores one expiring trail or snow mound. New snow speeds its disappearance. Eave drips can continue for six observation seconds after rain stops.
 - [Visitors.swift](PixelWeather/Engine/Visitors.swift) provides four rare visitors. After a visit the group rests for 65 seconds. [Seasons.swift](PixelWeather/Engine/Seasons.swift) uses the local calendar month with a six-month shift south of the equator. Weather and daylight still gate each activity.
-- After a catch on the jetty the fisher sometimes leaves the bucket unattended. The cat can tip it or leave it upright. The fisher comes back for it in either case. In winter a feeder by the woodpile gives two sparrows a reason to visit.
-- The live session listens for a rendered lightning flash. After a short delay, birds leave the canopy and the cat ducks out of sight. A quiet interval prevents a repeated disturbance. A forced rehearsal uses the same lightning renderer with its clock tied to the action so a paused flash stays visible.
+- After a catch on the jetty the fisher sometimes leaves the bucket unattended. The cat can tip it or leave it upright. The fisher comes back for it in either case. In winter a feeder by the woodpile attracts one to three sparrows. A lone bird eats undisturbed. Two birds on the tray can knock a seed onto the snow.
+- The live session listens for a rendered lightning flash. After a short delay the cat ducks out of sight. Up to four birds can leave the canopy. A quiet response stays indoors. A quiet interval prevents a repeated disturbance. A forced rehearsal uses the same lightning renderer with its clock tied to the action so a paused flash stays visible.
 - [LakeChecks.swift](Tests/LakeChecks.swift) exercises the clocks, pacing, weather, rehearsal presets, journeys, footprints and single chest pixel. The simulator test `testLakeLife` checks the Debug menu, captures encounters and scrubs the forecast in both directions.
 
 ## Renderer integration
@@ -106,9 +106,16 @@ One observation delta advances all occupied places. Only the main action can sen
 | Lake crossing | Mallard pair or brood | Keep the route clear of boats and osprey dives. Reserve the cat for a brood encounter |
 | Small action | Stretch, roof visit, frog, local fish, dragonfly or night ripples | Check the active scene in either start order. During fishing keep jumping fish by the near reeds. Reserve the cat for the bucket or the returning boat and the sparrow for the landing |
 
+Check simultaneous starts in both orders. For staggered starts compare the remaining actions on the same clock.
+
+- A weather warning can turn the boat around only before the normal return. Let gestures already in progress finish. Skip the welcome if the cat cannot finish stretching and start the walk in time.
+- The cat watches the fisher from the fourth second until the return from the pier or the end of the bucket scene. Include the entire fishing wait when checking a future brood encounter.
+- At selection, compare the fish's arc with the path from the last duckling to the leading adult. Try one alternate encounter if they overlap. Keep the same choice for the accompanying dragonfly, heron and fisher.
+- During the 15-second quiet interval at the left reeds, start the frog at the right rock. Keep it there for the whole action. The heron stays idle and the nearby fireflies can scatter.
+
 The renderer draws the cabin, fisher, cat and heron once each. It takes the appropriate age and seed for each gesture. A named Debug rehearsal always runs alone. A storm reaction still depends on an observed flash.
 
-At night **Passing the window** moves a shadow through the left room. **Cat at the window** briefly lights the right panes after bedtime. **Night ripples** uses two rings on calm open water above 4 °C. Frozen nights keep the indoor choices. The night sky and rare visitors retain their separate cooldowns.
+At night or in sheltered weather **Passing the window** moves a shadow through the left room, sometimes pausing. **Draw the curtains** changes the window and the light spilling onto snow and ice in sheltered weather. **Tend the hearth** ties a walk to the fire and chimney plume below 16 °C. **Cat at the window** briefly lights the right panes after bedtime. **Night ripples** follows one to three surfacings along a single quiet patch on calm open water above 4 °C. Frozen nights keep the indoor choices. The night sky and rare visitors retain their separate cooldowns.
 
 ### Starting values to test
 
@@ -174,7 +181,16 @@ For simultaneous events, select **Automatic**, enable **Inspector**, set the vis
 | Summer Day | 492 | The jetty fishing trip includes a bucket. Watch the roof, sky and water while the fisher is busy |
 | Summer Day | 67 | The family swims for 87 seconds. Other events continue through the encounter with the cat |
 | Frozen Lake | 32 | A sparrow visits the roof during ice fishing |
-| Moonlight | 4 | The cat appears, ripples spread, a meteor passes and a shadow crosses the left window |
+| Moonlight | 4 | A meteor passes, ripples spread, the fisher tends the hearth and a shadow crosses the left window |
+
+### Variation within a visit
+
+The seed determines the count and timing of short movements. `Gestures` spreads them across a bounded interval without saving a timeline or scheduling callbacks. Debug resolves key poses from these same timings. The cat's tail and the heron's idle glances use observation time so starting another event leaves them in phase.
+
+- The fisher splits logs in two to five strokes, with time to replace the log. Chips, startled birds, the heron and the return walk follow the strikes. Watering can pause between plants.
+- Roof hops, pecks, splashes in a puddle, twig placement and grooming vary independently. Keep the sparrow's escape ahead of the cat's pounce. Use the falling drop to time the recoil after rain.
+- Mallards feed one to four times away from the wait. The frog may let the insect escape. A second fish ripple stays out of the heron's hunt and the fisher's relocation. The fish responds only to the dragonfly's final pass.
+- A cat can watch the lights or chase them. When it swats, one of the moth's close passes sets the time. The fox can sniff, the deer drinks until the light comes on, and the owl turns and blinks. The tracks and alarm cues stay tied to the visitors. The owl folds its wings against the body and plants both feet on the roof before turning. The osprey banks over the flock, then either stays aloft or reaches the water at 5.8 seconds. Debug steps cover both flight paths.
 
 ### Reproducing interactions
 
@@ -189,15 +205,15 @@ For **Boat trip**, **Jetty fishing** or **Ice fishing**, change **Visit seed** a
 | 03 | Favorites | Boat trip | Watch the float at 30, 42 and 88 s. The sparrow lifts off on the return trip. The cat receives a fish at 110.3 s |
 | 04 | Cabin and jetty | Jetty fishing | Bites occur at 22.7, 34.7 and 80.7 s. A fish tumbles from the bucket at 101.45 s. Rings spread at 102.2 s. The fisher comes back |
 | 05 | Cabin and jetty | Whose jetty? | Follow the flight from the left reeds to the jetty. At 7.6 s the heron gives way. Seed 22 makes the cat retreat |
-| 06 | Water and reeds | Mallard family | At 33.5 s the adult flaps. The cat retreats and the last duckling catches up by 39 s. Watch the family pass behind the heron at 61.8 s |
-| 07 | Water and reeds | Frog in the reeds | A dragonfly hovers over a pad. The frog jumps, resurfaces near the left reeds and dives again as the heron approaches. Watch the fry at 7.4 s |
-| 08 | Cabin and jetty | Lantern and moth | At 5.9 s the cat swats. At 10 s it watches from the lower panes |
+| 06 | Water and reeds | Mallard family | At 33.5 s the adult flaps. The cat retreats and the last duckling catches up by 39 s. Watch the family pass behind the heron around 62 s |
+| 07 | Water and reeds | Frog in the reeds | A dragonfly hovers over a pad. The frog jumps, resurfaces near the left reeds and dives again as the heron approaches. Watch the fry at 8.94 s |
+| 08 | Cabin and jetty | Lantern and moth | At 6.07 s the cat swats on the second pass. At 10 s it watches from the lower panes |
 | 09 | Cabin and jetty | Chasing fireflies | The cat follows the first light, the others scatter and a small frog by the jetty startles the cat |
 | 10 | Cabin and jetty | First chores | A light and smoke precede the flight from chimney to jetty. The door opens for the cat |
 | 11 | Cabin and jetty | Firewood | The axe flushes birds and the heron flies off. Look for the split wood on the way home |
 | 12 | Favorites | Boat trip | Enable **Rain in next hour** at 14.4 s. The line comes in, ducks move away and the fisher secures the boat. Actual rain still follows the selected weather |
 | 13 | Sky and roof | After the flash | Lightning at 0.85 s precedes the startled flock, ducks closing ranks, the cat ducking down and a face in the window |
-| 14 | Cabin and jetty | After rain | At 5.2 s watch a drop above the cat. At 5.6 s the cat jumps back and the sparrow escapes |
+| 14 | Cabin and jetty | After rain | At 4.97 s watch a drop above the cat. At 5.37 s the cat jumps back and the sparrow escapes |
 | 15 | Seasonal scenes | Snow from the roof | The bird lifts off before the slide. The cat jumps clear at 2.1 s. A mound remains |
 | 16 | Rare visitors | Fox at the bank | Watch the windows dim, the fox retreat and the fisher inspect the prints at 14.6 s |
 | 17 | Rare visitors | Osprey dive | A flock splits as the osprey banks. The sparrow hides, the ducks close ranks and fish scatter at impact |

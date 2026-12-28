@@ -175,7 +175,7 @@ extension LakeAction {
   var group: Group {
     switch self {
     case .jetty, .greeting, .fish, .rowing: .common
-    case .nightWatch, .lantern, .glow, .chores, .bath, .cat, .window, .wood, .perch, .pierFishing: .cabin
+    case .curtains, .hearth, .nightWatch, .lantern, .glow, .chores, .bath, .cat, .window, .wood, .perch, .pierFishing: .cabin
     case .ducks, .frog, .dragonfly, .ripples: .water
     case .roof, .flock, .thunder, .meteor: .sky
     case .deer, .fox, .owl, .osprey: .guests
@@ -190,7 +190,10 @@ extension LakeAction {
     case .glow: scene = DebugScene.Preset.milkyWay.scene
     case .chores: scene.hour = 3.75
     case .thunder: scene.conditions.kind = .storm
-    case .window: scene.conditions.kind = .rain
+    case .window, .curtains: scene.conditions.kind = .rain
+    case .hearth:
+      scene.conditions.kind = .snow
+      scene.conditions.temperature = -3
     case .feeder: scene = DebugScene.Preset.ice.scene
     case .fox:
       scene = DebugScene.Preset.ice.scene

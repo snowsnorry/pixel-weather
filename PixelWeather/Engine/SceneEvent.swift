@@ -77,18 +77,21 @@ struct SceneEvent {
     return grid.shore + Int(Double(grid.lake) * depth)
   }
 
+  static let jumpRadius = 12
+  static let flightTime = 0.68
+
   static func landing(_ id: Int) -> Int {
-    center(id) + 12 * direction(id)
+    center(id) + jumpRadius * direction(id)
   }
 
   private func jump(grid: SceneGrid, direction: Int, plot: Plot) {
     // Clear of the boat, pier and reeds, even in the shortest landscape.
     let center = Self.center(id)
     let surface = Self.surface(id, grid: grid)
-    let distance = 24
-    let launch = center - direction * distance / 2
-    let landing = center + direction * distance / 2
-    let flight = 0.68
+    let distance = 2 * Self.jumpRadius
+    let launch = center - direction * Self.jumpRadius
+    let landing = Self.landing(id)
+    let flight = Self.flightTime
 
     func splash(at x: Int, time: Double, power: Double, droplets: Bool = true) {
       guard time >= 0 else { return }
@@ -221,6 +224,11 @@ struct Flock {
 
 /// A sparrow visits the ridge of the cabin roof between pond events.
 enum RoofBird {
+  static func hops(_ seed: Int) -> Int { Int(3 * hashCell(seed, 134)) }
+  static func hop(_ seed: Int, _ i: Int) -> Double {
+    1.95 + 0.92 * Double(i) + 0.38 * hashCell(seed, 135 + i)
+  }
+
   static func draw(
     age t: Double, frame: Frame, seed id: Int, grid: SceneGrid, plot: SceneEvent.Plot
   ) {
@@ -245,9 +253,9 @@ enum RoofBird {
       let approach = rest < 0
       let p = approach ? -rest / approachDuration : flight / departureDuration
       let distance = approach ? -Double(perch + 5) * p * (0.12 + p * (1.24 - 0.36 * p))
-        : Double(278 - perch) * p * (0.34 + 0.66 * p)
+        : Double(280 - perch - 2 * (hops(id) % 2)) * p * (0.34 + 0.66 * p)
       let height = approach ? 59 * ease(0, 0.64, p) : 55 * p * (2 - p)
-      x += Int(distance.rounded()) + (approach ? 0 : 2)
+      x += Int(distance.rounded()) + (approach ? 0 : 2 * (hops(id) % 2))
       y -= Int(height.rounded())
       // Quicker beats when braking or lifting off, a glide during approach.
       let local = approach ? rest : flight
@@ -260,14 +268,20 @@ enum RoofBird {
         accent = beat < 0.3 ? (0, -1) : (0.5...0.8).contains(beat) ? (0, 1) : nil
       }
     } else {
-      let hop = sat((rest - 2.25) / 0.28)
-      x += Int((2 * hop).rounded())
-      y -= Int((8 * hop * (1 - hop)).rounded())
+      var crouch = false
+      for i in 0..<hops(id) {
+        let phase = rest - hop(id, i)
+        let progress = sat(phase / 0.28)
+        x += (i == 0 ? 1 : -1) * Int((2 * progress).rounded())
+        y -= Int((8 * progress * (1 - progress)).rounded())
+        if (-0.13...0).contains(phase) { crouch = true }
+      }
       let bracing = frame.gust.at(x: Double(x) / 276, row: 0) > 0.62
-      if bracing || rest < 0.16 || flight > -0.15 || (2.12...2.25).contains(rest) {
+      if bracing || rest < 0.16 || flight > -0.15 || crouch {
         accent = nil
       } else {
-        accent = ((0.85...1.62).contains(rest) ? -1 : 1, -1)
+        let look = rest - 0.65 - 0.45 * hashCell(id, 138)
+        accent = ((0...0.77).contains(look) ? -1 : 1, -1)
       }
     }
 

@@ -13,26 +13,35 @@ enum LakeSeason: Int {
 }
 
 extension LakePose {
+  var feederBirds: Int { 1 + Int(3 * hashCell(seed, 136)) }
+  var arrivalGap: Double { 0.45 + 0.44 * hashCell(seed, 140) }
+  var spillTime: Double { feederBirds > 1 ? 8.25 + arrivalGap : .infinity }
+
   func seasonalDetails(grid: SceneGrid, stamp: Stamp, pixel: Plot) {
     if plan.season == .winter {
       let tray = grid.shore - 5
       stamp(["TTTTT", "..B..", "..B..", "..B.."], 230, tray + 3, true)
       if action == .feeder && age >= 4 {
-        if age < 9 { pixel(230, tray - 1, 0xf2bd50, 1) }
-        if (9..<11.4).contains(age) {
-          pixel(234, tray - 1 + Int(4 * sat((age - 9) / 0.4)), 0xe59a2c, 1)
+        if age < spillTime { pixel(230, tray - 1, 0xf2bd50, 1) }
+        let since = age - spillTime
+        if (0..<2.6).contains(since) {
+          pixel(234, tray - 1 + Int(4 * sat(since / 0.4)), 0xe59a2c, 1)
         }
-        for i in 0...1 {
-          let t = age - Double(i) * 0.8
+        for i in 0..<feederBirds {
+          let t = age - Double(i) * arrivalGap
           let approach = ease(7.5, 5, t)
-          let exit = ease(11.9, 14, t)
-          let hop = i == 1 ? sat((t - 8.6) / 0.6) : 0
-          let jostle = ease(8.35, 8.75, age) * ease(9.38, 8.85, age)
-          let x = 228 + i * 4 + Int(4 * hop + 55 * (approach + exit) + 1.7 * jostle)
-          let lift = 30 * approach + 38 * exit + 9 * hop * (1 - hop) - 4 * hop
+          let exit = ease(11.6, 13.2, t)
+          let hop = i == 1 ? sat((since - 0.4) / 0.6) : 0
+          let jostle = feederBirds > 1 && i < 2 ? ease(-0.45, 0, since) * ease(0.42, 0, since) : 0
+          let perch = i == 2 ? 224 : 228 + i * 4
+          let x = perch + Int(4 * hop + 55 * (approach + exit) + 1.7 * jostle)
+          let base = i == 2 ? -4.0 : -4 * hop
+          let lift = 30 * approach + 38 * exit + 9 * hop * (1 - hop) + base
           let y = tray - 1 - Int(lift.rounded())
           let flying = approach > 0 || exit > 0 || jostle > 0.5
-          let peck = !flying && sin(t * 11) < 0
+          let start = i == 1 ? 9.3 : 7.6
+          let feeding = Gestures(seed, 220 + 5 * i, 1...4, start..<(start + 2.1))
+          let peck = !flying && feeding.active(at: t, for: 0.21)
           let rows = flying && sin(t * 29) > 0 ? [".T.", "###"] : peck ? ["#T#"] : ["..#", "#T#"]
           stamp(rows, x, y, exit > 0 || i == 0 && !flying)
         }
@@ -48,9 +57,10 @@ extension LakePose {
       let y = grid.shore - 14 - Int((53 * approach + 44 * exit * (2 - exit)).rounded())
       let flight = approach > 0 || exit > 0
       stamp(flight && sin(age * 25) > 0 ? [".T.", "###"] : ["..#", "#T#"], x, y, exit == 0)
-      if age < 5.4 {
-        pixel(x + 2, y - 1, 0x9f542a, 1)
-        pixel(x + 3, y, 0xb5774a, 1)
+      if age < twigTaps[twigTaps.count - 1] + 0.22 {
+        let shift = twigTaps.active(at: age, for: 0.22) ? 1 : 0
+        pixel(x + 2, y - 1 + shift, 0x9f542a, 1)
+        pixel(x + 3, y + shift, 0xb5774a, 1)
       } else {
         for col in 177...180 { pixel(col, grid.shore - 13, 0x80503c, 1) }
       }
@@ -60,7 +70,7 @@ extension LakePose {
         pixel(x, grid.shore - 2, 0x48664c, 1)
         pixel(x, grid.shore - 3, x == 226 ? 0xf3cb73 : 0xd97a6a, 1)
       }
-      if action == .watering && age < 7 {
+      if action == .watering && age < 7 && hashCell(seed, 141) < 0.72 {
         let t = sat((age - 3.6) / 3.4)
         let x = 226 + Int(54 * t)
         let y = grid.shore - 5 - Int(26 * t + 2 * sin(age * 8) * t)

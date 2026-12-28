@@ -62,8 +62,8 @@ extension LakePose {
     }
     if pounce && age >= 3.45 {
       switch age {
-      case ..<4: return (home, 0, false, .sit)
-      case ..<6.5: return (between(4, 6.5, home, 172), 0, false, step)
+      case ..<stalk: return (home, 0, false, .sit)
+      case ..<6.5: return (between(stalk, 6.5, home, 172), 0, false, step)
       case ..<7.2: return (172, 0, false, .crouch)
       case ..<7.75:
         let t = (age - 7.2) / 0.55
@@ -74,16 +74,16 @@ extension LakePose {
       default: break
       }
     }
-    if action == .greeting && age >= 0.85 && age < 9 {
+    if action == .greeting && age >= 0.85 && age < greetingEnd + 2.4 {
       if !follows { return (home, 0, true, .sit) }
       switch age {
-      case ..<1.6: return (home, 0, true, .sit)
-      case ..<4: return (between(1.6, 4, home, 196), 0, true, step)
-      case ..<6.6: return (196, 0, true, .sit)
-      default: return (between(6.6, 9, 196, home), 0, false, step)
+      case ..<greetingStart: return (home, 0, true, .sit)
+      case ..<4: return (between(greetingStart, 4, home, 196), 0, true, step)
+      case ..<greetingEnd: return (196, 0, true, .sit)
+      default: return (between(greetingEnd, greetingEnd + 2.4, 196, home), 0, false, step)
       }
     }
-    if action == .rowing && (26..<34).contains(age) {
+    if action == .rowing && !skipWelcome && (26..<34).contains(age) {
       if age < 29 { return (between(26, 29, home, 173), 0, false, step) }
       if earlyReturn {
         if age < 29.8 { return (173, 0, false, .crouch) }
@@ -118,10 +118,21 @@ extension LakePose {
     }
     if action == .cat {
       if age < 0.9 { return (home, 0, false, age < 0.4 ? .rest : .sit) }
-      if age < 2 { return (home, 0, false, .stretch) }
-      if age < 3.4 { return (home, 0, true, (2.6..<3).contains(age) ? .wash : .sit) }
+      if age < 1.9 && (washing.count == 0 || hashCell(seed, 186) < 0.7) {
+        return (home, 0, false, .stretch)
+      }
+      if age < 3.45 && washing.count > 0 {
+        return (home, 0, true, washing.active(at: age, for: 0.18) ? .wash : .sit)
+      }
     }
     return (home, 0, false, .rest)
+  }
+
+  var flicksTail: Bool {
+    let time = idleTime ?? age
+    let cycle = Int(time / 5)
+    let t = wrap(time, 5) - 0.2 - 3 * hashCell(cycle, 201)
+    return (0..<0.36).contains(t) || (hashCell(cycle, 202) < 0.36 && (0.66..<0.94).contains(t))
   }
 
   // During a rehearsal the first flash starts at 0.78 seconds. Live
@@ -168,6 +179,16 @@ extension LakePose {
           case UInt8(ascii: "P"): color = 0xe6e1ca
           case UInt8(ascii: "G"): color = 0x778995
           case UInt8(ascii: "L"): color = dark ? 0x82a8b7 : 0x6a98a2
+          // The owl keeps its warm face and the same feather tones on the roof.
+          case UInt8(ascii: "h"): color = 0x422f32
+          case UInt8(ascii: "d"): color = 0x765040
+          case UInt8(ascii: "b"): color = 0x996c50
+          case UInt8(ascii: "t"): color = 0xc49163
+          case UInt8(ascii: "f"): color = 0xe6b77c
+          case UInt8(ascii: "m"): color = 0x615565
+          case UInt8(ascii: "s"): color = 0x817381
+          case UInt8(ascii: "n"): color = 0x253243
+          case UInt8(ascii: "p"): color = 0xfff3d9
           default: color = 0x101523
           }
           let dx = (right ? i : width - 1 - i) - width / 2
@@ -207,12 +228,14 @@ extension LakePose {
       ducks.swim(grid: grid, stamp: stamp, pixel: pixel)
       drawingDucks = false
     }
+    // The local pair reacts to the boat even during an independent fish jump.
+    if !plan.frozen { shelteringDucks(shore: shore, stamp: stamp, pixel: pixel) }
     let water = waterPose
     water.drawWaterEdge(grid: grid, stamp: stamp, pixel: pixel)
     drawFisher(grid: grid, dark: dark, boat: boat, stamp: stamp, pixel: pixel)
     if let alarm {
-      for bird in 0...2 {
-        let t = alarm - Double(bird) * 0.17
+      for bird in 0..<startledBirds {
+        let t = alarm - Double(bird) * (0.12 + 0.09 * hashCell(seed, 165))
         guard t > 0 else { continue }
         let x = 58 + 7 * bird - Int(40 * t)
         let y = shore - 21 - Int((35 + Double(bird) * 5) * t)
@@ -224,18 +247,21 @@ extension LakePose {
     if catLocation == .sill {
       // The lower two panes are separated by a one-pixel mullion.
       let turn =
-        (action == .window && (1.1..<3.7).contains(age))
+        (atGlass && windowGesture == 0)
         || (action == .fox && (4..<8).contains(age))
         || (action == .feeder && (7..<12.5).contains(age))
       let head = turn ? 216 : 213
-      let tail = turn ? 213 : 217
+      let twitch = atGlass && windowGesture == 1
+      let tail = turn ? 213 : twitch ? 216 : 217
       for x in [213, 214, 216, 217] { pixel(x, shore - 8, 0x101523) }
-      for x in [head, head + 1, tail] { pixel(x, shore - 9, 0x101523) }
+      pixel(head, shore - 9, 0x101523)
+      if !(atGlass && windowGesture == 2) { pixel(head + 1, shore - 9, 0x101523) }
+      pixel(tail, shore - 9, 0x101523)
       pixel(head + (turn ? 1 : 0), shore - 8, 0xc9d2cd)
       if action == .window && plan.warm && !plan.sheltered && dark {
         let x = 214 + Int(6 * sin(age * 2))
         let y = shore - 11 + Int(3 * cos(age * 3))
-        pixel(x, y, 0xffdb94, ease(0, 0.4, age) * ease(5, 4, age))
+        pixel(x, y, 0xffdb94, ease(0, 0.4, age) * ease(LakeAction.window.duration(seed: seed), 4, age))
       }
     }
     if case .path(let home) = catLocation {
@@ -246,7 +272,7 @@ extension LakePose {
       if c.lift == 0 {
         for dx in -2...2 { pixel(c.x + dx, ground + 1, 0x1d1927, 0.38) }
       }
-      if c.pose == .sit && (0.25..<0.65).contains(wrap(catClock.age, 2.1)) {
+      if c.pose == .sit && flicksTail {
         pixel(c.x + (c.right ? -3 : 3), ground - 1, dark ? 0x82a8b7 : 0x101523)
       }
       if dark {
@@ -265,7 +291,7 @@ extension LakePose {
       scatter(x: 163, y: shore + 2, time: t - 0.1, spread: 12, pixel: pixel)
     }
     if action == .jetty {
-      if beetle && age < 5.55 {
+      if beetle && age < (pecks.count == 0 ? 6.7 : pecks[pecks.count - 1] + 0.22) {
         let x = between(0, 5, 170, 166)
         pixel(x, shore - 1, 0x71442b)
         pixel(x, shore - 2, 0xf3b24d)
@@ -303,13 +329,16 @@ extension LakePose {
       }
     }
 
-    if action == .dragonfly && age < 4.7 {
+    if action == .dragonfly {
       let target = SceneEvent.center(seed)
-      let x = between(0, 2.2, target + 84, target) - between(3, 4.7, 0, 80)
+      let pass = Self.flyPass(seed)
+      let loop = pass > 4 ? sin(.pi * sat((age - 2.2) / 1.8)) : 0
+      let x = between(0, 2.2, target + 84, target) - between(pass, pass + 1.7, 0, 80)
+        - Int(19 * loop)
       let y =
         SceneEvent.surface(seed, grid: grid) - 6 - Int((sin(age * 6) * 2).rounded())
-        - between(3, 4.7, 0, 26)
-      let light = ease(0, 0.5, age) * ease(4.7, 4.3, age)
+        - between(pass, pass + 1.7, 0, 26) - Int(7 * loop)
+      let light = ease(0, 0.5, age) * ease(pass + 1.7, pass + 1.3, age)
       for dx in -2...2 { pixel(x + dx, y, 0x164857, light) }
       let wing = Int(sin(age * 31).rounded())
       for dx in [-1, 1] {

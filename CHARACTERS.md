@@ -19,7 +19,7 @@ Counts describe the intended scale of a visit. Keep the same fisher and cat. Tre
 | Fish | Local activity in patches | Open water, particularly morning and evening | Feeding jumps, droplets, paired rings above a moving shadow at night, schools fleeing a paw, beak or dive, bites and escapes |
 | Fisher | 1 | Daytime outside, morning and evening chores, indoors at night | A passing silhouette in the left window at night, door, greeting, chopping wood, tending the hearth, lighting a lantern, inspecting tracks, watering flowers, filling a feeder, collecting the bucket and fishing from the jetty, boat or ice |
 | Fireflies | Small groups | Warm, dry, calm twilight or night near reeds | Independent pulses near the reeds, a local scatter when the frog jumps and a group the cat can follow on the far bank |
-| Mallards | 1–5, sometimes a family | Daylight, open lake and banks | A pair in the colder seasons, an adult and three young in spring and summer. The adult defends a straggler. Pairs close ranks during alarms |
+| Mallards | 1–5, sometimes a family | Daylight, open lake and banks | A pair in the colder seasons, an adult and three young in spring and summer. The family can swim together or wait for a straggler. An adult can warn the cat during the wait. Pairs close ranks during alarms |
 | Frog | 1–3 | Warm evenings, damp weather, small rock and reeds | Watches an insect, jumps, scatters nearby lights and resurfaces in the reeds and dives away from the heron |
 | Insects | Individuals or a swarm | Warm daylight or a lamp after dark | A beetle, dragonfly, gnats, moth and butterfly tied to nearby actors or props |
 | Fox | 1 | Night or dawn, forest edge, bank, winter crossing | Approaches from the trees, pauses at the house and turns back. Sniffs and flicks its white-tipped tail. Leaves tracks on ice |
@@ -41,10 +41,10 @@ Judge the silhouettes in a complete 276-column landscape first. Magnification he
 | Mallards | Low profile, contrasting head, pale neck and small bill. Roughly 9 × 5 nearby. Ducklings about 4 × 3 with shorter wakes |
 | Frog and insects | A crouch about 6 × 4, extended hind legs in flight, eyes above water. Butterfly about 5 × 4, dragonfly horizontal, moth a fleck of light |
 | Fireflies | A bright point with a restrained halo. Keep the central reflection clear |
-| Distant birds and osprey | A few strokes suggest changing wing angles. The osprey has broader wings, a compact tail and a distinctive dive |
+| Distant birds and osprey | A few strokes suggest changing wing angles. The osprey has a lean side profile, white crown, dark eye stripe and angular wings. It folds into the dive and reaches forward with its talons before impact |
 | Fox | Reserve the rich orange animal coat and long, low, white-tipped brush for the fox. Longer muzzle and stride than the cat. Up to about 14 × 7 near the viewer |
 | Deer | Slender legs, long neck, branching antlers on a stag. Fit the far treeline, roughly 8 pixels tall standing there |
-| Owl | Stocky silhouette, two tiny warm eyes, one in profile. Around 4 pixels tall on the distant roof. Broad wings when crossing the Moon |
+| Owl | Stocky silhouette, two amber eyes, one in profile. The owl is 4 × 5 pixels on the ridge and six pixels wide in flight. Its face and chest keep the same colors. Broad wings fold on the return stroke |
 
 The final cat concept can be reconstructed from these right-facing poses. Each cell is one source pixel. Mirror the whole pose to turn. A dot is transparent, `#` is fur and `W` is the chest. At dusk a cool edge on an ear or the tail can separate the silhouette from the trees. Preserve the black coat even beside a warm lamp.
 
@@ -77,7 +77,7 @@ An idle pose, looking without acting, giving way and returning to a safe resting
 2. **Forage.** Peck at ground, grass, boards, crumbs or a beetle. Make a short flight after an insect. Drink or bathe in a shallow patch or a recent puddle.
 3. **Shelter.** Seek warmth near the flue in cold weather. Brace in a gust, evade smoke, shelter under the eaves in rain or leave exposed places.
 4. **React.** Watch a familiar person, approach scattered food, startle at a sudden step, cat, heron, owl or alarm flight. Move out of reach, wait and only then consider returning.
-5. **Meet.** Join a second sparrow, compete for a crumb, yield or displace a bird on a favorite perch. A spring visit can end with a twig delivered under the eaves.
+5. **Meet.** Feed alone or join one or two other sparrows, compete for a crumb, yield or displace a bird on a favorite perch. A spring visit can end with a twig delivered under the eaves.
 
 ### Heron
 
@@ -109,7 +109,7 @@ The cat likes warmth, dry paws, the jetty and the fisher. It is confident about 
 
 The person glimpsed through the window, the figure on the path and the rower are one individual.
 
-1. **At home.** Sleep, wake, move between rooms, eat, tend the fire, pause at a window, turn lights on or off and retire. A rising fire can brighten the hearth and strengthen the plume. Retain the quiet overnight light.
+1. **At home.** Sleep, wake, move between rooms, eat, tend the fire, draw the curtains, pause at a window, turn lights on or off and retire. A rising fire can brighten the hearth and strengthen the plume. Retain the quiet overnight light.
 2. **Cross the threshold.** Open the door, spill light on the path, step out with empty hands, a rod, wood or a lantern, let the cat through, close the door. Reverse on return. A lantern travels with its owner.
 3. **Walk or rest.** Follow the bank, sit on the end of the jetty, watch the water, pause at sunset, look at fresh tracks or stop on noticing a deer. Leave by a known edge and return from a planned entrance.
 4. **Do chores.** Fetch or split wood, bring it inside, scatter crumbs, fill a feeder, check a line, bail water, secure the boat or put loose items away before rain. In snow, clear a path or build a small snowman.
@@ -126,7 +126,7 @@ The person glimpsed through the window, the figure on the path and the rower are
 
 ### Mallards
 
-1. **Arrive and swim.** Paddle at four source pixels per second with short wakes. Follow the adult in a line. Let one youngster lag and catch up while the others wait. Drift, tuck a head under a wing or rest on land.
+1. **Arrive and swim.** Paddle at four source pixels per second with short wakes. Follow the adult in a line. Sometimes let one youngster lag and catch up while the others wait. Drift, tuck a head under a wing or rest on land.
 2. **Feed.** Tip tail-up, dive, resurface elsewhere, scatter fish, investigate a person with food or gather near the jetty. A nearby heron may give way.
 3. **Protect and depart.** Steer clear of a boat, bunch at an alarm, place the adult between a youngster and a cat or fox, flap a warning, reunite and swim off. A departing flock runs over the water before takeoff. Leave in cold conditions.
 

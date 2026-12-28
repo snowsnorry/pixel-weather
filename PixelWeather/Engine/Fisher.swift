@@ -1,5 +1,16 @@
 import Foundation
 
+struct Woodcutting {
+  let seed: Int
+  var count: Int { 2 + Int(4 * hashCell(seed, 130)) }
+  func hit(_ i: Int) -> Double {
+    let pause = i < 2 ? 0 : 0.6 + hashCell(seed, 131)
+    return 4.6 + 1.35 * Double(i) + pause + 0.38 * hashCell(seed, 132 + i)
+  }
+  var alarm: Double { hit(hashCell(seed, 137) < 0.5 ? 0 : 1) + 0.2 }
+  var home: Double { hit(count - 1) + 0.45 + 3.9 }
+}
+
 /// Seconds from the first cast. The seed fixes the schedule without a per-frame random roll.
 struct FishingTrip {
   let count: Int
@@ -93,30 +104,11 @@ extension LakePose {
 
   var routeAge: Double { routeTime(age) }
 
-  var stops: [Double] {
-    guard let action else { return [] }
-    if relocates { return action.stops + [5, 7.5, 9, 11.5] }
-    let start: Double
-    var home: [Double]
-    switch action {
-    case .rowing:
-      start = 14
-      home = [25, 27.5, 29.8, 31, 31.7, 32.3, 34]
-    case .pierFishing:
-      start = 6.7
-      home = [16, 20]
-      if bucket { home += [21.7, 22.8, 23.45, 24.2, 26, 31, 35] }
-    case .iceFishing:
-      start = Self.drillingTime
-      home = [14.5, 17.5, 19.5, 20.1, 21]
-    default: return action.stops
-    }
-    let trip = FishingTrip(seed: seed)
-    let bites = (0..<trip.count).flatMap { index in
-      let time = start + trip[index].time
-      return [time + 0.2, time + 1.1]
-    }
-    return action.stops + bites + home.map { $0 + trip.extra }
+  var canChange: Double { 5.05 + hashCell(seed, 139) * 0.55 }
+  var wateringReach: Int? {
+    guard hashCell(seed, 138) < 0.65 else { return 1 }
+    if age < canChange { return 1 }
+    return age < canChange + 0.45 ? nil : 2
   }
 
   // Keep the walk out and the walk home on exactly the same path.
@@ -124,13 +116,13 @@ extension LakePose {
     if action == .deer { return min(0.9, age - 6.6, 9.3 - age) }
     if action == .fox { return min(age - 11, 18 - age) }
     if relocates { return min(age - 2.7, 13 - age) }
-    if action == .chores { return min(age - 4.7, 12 - age) }
+    if action == .chores { return min(age - catOut + 0.5, 12 - age) }
     if action == .feeder { return min(age, 10 - age) }
     if bucket {
       let t = routeAge
       return t < 22 ? min(t, 21 - t) : min(t - 24, 39 - t)
     }
-    return min(age, (action == .wood ? 12 : action?.duration(seed: seed) ?? 0) - age)
+    return min(age, (action == .wood ? Woodcutting(seed: seed).home : action?.duration(seed: seed) ?? 0) - age)
   }
 
   func lineStatus(since start: Double) -> String {
@@ -269,16 +261,16 @@ extension LakePose {
     case .fox: returning = age >= 14.5
     case .deer: returning = age >= 8
     case .feeder: returning = age >= 5
-    case .wood: returning = age >= 6
+    case .wood: returning = age >= Woodcutting(seed: seed).home / 2
     default: returning = age > (action?.duration(seed: seed) ?? 0) / 2
     }
     if bucket && (6.7..<31.5).contains(age) {
       drawBucket(155, shore - 1, stamp: stamp, pixel: pixel)
     }
-    if action == .wood && (4.8..<8).contains(age) && hashCell(seed, 63) < 0.7 {
+    if action == .wood && hashCell(seed, 63) < 0.7 {
       for bird in 0...1 {
-        let t = age - 4.8 - Double(bird) * 0.25
-        if t < 0 { continue }
+        let t = age - Woodcutting(seed: seed).alarm - Double(bird) * 0.25
+        if t < 0 || t > 3 { continue }
         let x = 227 + bird * 7 + Int(18 * t)
         let y = shore - 21 - Int(21 * t)
         let wing = Int(sin(t * 19).rounded())
@@ -369,7 +361,7 @@ extension LakePose {
       let hand = x - 3
       stamp(["PG#", "#.."], hand, feet, true)
     }
-    if (follows && (4.4..<5.9).contains(age)) || offering || tying {
+    if (follows && (4.35..<(greetingEnd - 0.25)).contains(age)) || offering || tying {
       stamp(["..RR..", ".RSS#.", "..JJJ.", ".J.JJ.", "S..##.", "..#.#."], x, feet, true)
     } else {
       walkFisher(
@@ -384,13 +376,18 @@ extension LakePose {
     } else if action == .watering {
       let can = x + (door < arrival && returning ? -2 : 2)
       stamp([".G.", "LLL", "GGG"], can, feet - 1, true)
-      if door >= arrival {
+      if door >= arrival, let reach = wateringReach {
         pixel(x + 4, feet - 3, 0xb5c9ca, 1)
         let drop = Int(age * 10) % 3
-        pixel(x + 5 + drop, feet - 3 + drop, 0x93e2ee, 1)
+        pixel(x + 5 + drop * reach, feet - 3 + drop, 0x93e2ee, 1)
       }
     } else if action == .wood && door >= arrival {
-      let hit = wrap(age - 3.9, 1.6)
+      let logs = Woodcutting(seed: seed)
+      var hit = 0.0
+      for i in 0..<logs.count {
+        let phase = age - logs.hit(i)
+        if (-0.7..<0.3).contains(phase) { hit = phase + 0.7 }
+      }
       let y = feet - 2 - Int(6 * ease(0.7, 0.4, hit) * ease(0, 0.32, hit))
       stroke(x + 1, feet - 2, x + 4, y, 0x773e2e, 1, pixel)
       pixel(x + 4, y - 1, 0xb7d2cb, 1)

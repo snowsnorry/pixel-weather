@@ -98,7 +98,9 @@ enum Heron {
     case 0 ..< 0.18: shape = striking
     default: shape = hunting ? stalking : waiting
     }
-    let glance = !hunting && !alert && (2.6..<4.1).contains(wrap(age, 8))
+    let cycle = Int(age / 9)
+    let look = wrap(age, 9) - 2 - 3 * hashCell(cycle, 155)
+    let glance = !hunting && !alert && (0..<1.6).contains(look)
     let phase = Int(age * 3) % 8
     let ripple = [0, 0, 1, -1, 0, 1, 0, -2]
     for (dx, depth, ink) in shape {
@@ -143,25 +145,26 @@ extension LakePose {
       ring(x: Heron.x, y: foot, time: age - 0.35, size: 9, pixel: pixel)
       return
     }
-    if flushedHeron && age >= 5.7 {
-      let t = sat((age - 5.7) / 3) * ease(14, 11, age)
+    let logs = Woodcutting(seed: seed)
+    if flushedHeron && age >= logs.alarm + 0.9 {
+      let t = sat((age - logs.alarm - 0.9) / 3) * ease(logs.home + 2, logs.home - 1, age)
       let y = foot - 6 - Int(21 * t)
-      flyingHeron(Heron.x - Int(76 * t), y, right: age >= 11, near: true, stamp: stamp)
-      ring(x: Heron.x, y: foot, time: age - 5.7, size: 8, pixel: pixel)
+      flyingHeron(Heron.x - Int(76 * t), y, right: age >= logs.home - 1, near: true, stamp: stamp)
+      ring(x: Heron.x, y: foot, time: age - logs.alarm - 0.9, size: 8, pixel: pixel)
       return
     }
 
-    let frog = action == .frog && (4.75..<8.25).contains(age)
+    let frog = frogNearHeron && leaps && (4.75..<8.25).contains(frogTime)
     let reach = jumpAge ?? 0
     let hunting = frog || heronWatching
     let advance = frog
-      ? ease(4.75, 6.45, age) * ease(8.25, 7.2, age)
+      ? ease(4.75, 6.45, frogTime) * ease(8.25, 7.2, frogTime)
       : hunting ? ease(0.9, 1.53, reach) * ease(2.9, 2.2, reach) : 0
     let strike = heronStrikes ? reach - 1.8 : nil
     let passing = duckPose.map { abs($0.duckX - Heron.x) < 21 } ?? false
     Heron.draw(
-      grid: grid, age: age, step: Int((3 * advance).rounded()), hunting: hunting,
-      strike: strike, alert: passing || (flushedHeron && age > 4.8), pixel: pixel)
+      grid: grid, age: idleTime ?? age, step: Int((3 * advance).rounded()), hunting: hunting,
+      strike: strike, alert: passing || (flushedHeron && age > logs.alarm), pixel: pixel)
     if let t = strike, t >= 0 {
       if t < 0.18 { pixel(Heron.target, foot, 0xffbf5b, 1) }
       ring(x: Heron.target, y: foot, time: t, size: 8, pixel: pixel)

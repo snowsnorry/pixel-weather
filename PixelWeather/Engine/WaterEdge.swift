@@ -2,23 +2,46 @@ import Foundation
 
 extension LakePose {
   var wetPaw: Bool { pounce && hashCell(seed, 84) < 0.67 }
+  static func waitsForYoung(_ seed: Int) -> Bool { hashCell(seed, 157) < 0.72 }
+  var straggler: Bool { action == .ducks && plan.season.brood && Self.waitsForYoung(seed) }
   var defendsBrood: Bool {
-    action == .ducks && plan.season.brood && plan.catX != nil && hashCell(seed, 85) < 0.65
+    straggler && plan.catX != nil && hashCell(seed, 85) < 0.65
   }
   static let broodEncounter = 30.6..<36.8
   var meetsBrood: Bool { defendsBrood && Self.broodEncounter.contains(age) }
 
   // Check once at selection, so an ongoing scene never has to surrender
   // its cat halfway through a walk. Other actors can work through the visit.
-  func canShareLake(with candidate: LakeAction, seed: Int) -> Bool {
+  func canShareLake(with candidate: LakeAction, seed: Int, elapsed: Double = 0) -> Bool {
     switch candidate {
     case .ducks, .rowing, .osprey: return false
-    case .roof, .flock, .migration, .nest, .fish, .dragonfly, .frog, .watering, .wood:
+    case .fish, .dragonfly: return clearsJump(candidate, seed: seed, elapsed: elapsed)
+    case .roof, .flock, .migration, .nest, .frog, .watering, .wood:
       return true
     default:
-      let end = age + candidate.duration(seed: seed)
-      return !defendsBrood || !Self.broodEncounter.overlaps(age..<end)
+      guard defendsBrood else { return true }
+      // Compare both reservations on the crossing clock, whichever started first.
+      let start = age - elapsed
+      let cat = candidate == .pierFishing ? Self.pierCatTime(seed) : 0..<candidate.duration(seed: seed)
+      return !Self.broodEncounter.overlaps((start + cat.lowerBound)..<(start + cat.upperBound))
     }
+  }
+
+  // Reserve the entire arc across all screen heights. In the direction of
+  // travel even a straggler moves forward, so only the two endpoints matter.
+  func clearsJump(_ action: LakeAction, seed: Int, elapsed: Double = 0) -> Bool {
+    guard let start = action.jumpStart(seed) else { return true }
+    var family = self
+    let landing = start + SceneEvent.flightTime - elapsed
+    guard landing > 0 else { return true }
+    family.age += max(0, start - elapsed)
+    let sign = swimsRight ? 1 : -1
+    let tail = sign * family.duckX - (plan.season.brood ? 33 + Int(family.lag.rounded()) : 11)
+    family.age = age + landing
+    let lead = sign * family.duckX
+    let center = sign * SceneEvent.center(seed)
+    let reach = SceneEvent.jumpRadius + 5 + 4  // Fish body and mallard bill.
+    return center + reach < tail || center - reach > lead
   }
 
   var flushedHeron: Bool { action == .wood && plan.heron && hashCell(seed, 63) < 0.7 }
@@ -39,7 +62,7 @@ extension LakePose {
   // The straggler keeps paddling while the adults wait.
   var swimsRight: Bool { !defendsBrood && hashCell(seed, 65) < 0.5 }
   var duckTravel: Double {
-    let glide = min(age, 33) + max(0, age - 39)
+    let glide = straggler ? min(age, 33) + max(0, age - 39) : age
     return -6 + 4 * glide
   }
   var duckX: Int {
@@ -47,13 +70,25 @@ extension LakePose {
     return swimsRight ? distance : 275 - distance
   }
   var lag: Double {
-    guard action == .ducks, plan.season.brood else { return 0 }
+    guard straggler else { return 0 }
     return 13 * ease(26, 33, age) * ease(39, 33, age)
   }
   var guarding: Bool { defendsBrood && (33.2..<34.55).contains(age) }
 
+  var meals: Int { 1 + Int(4 * hashCell(seed, 148)) }
+  func sipTime(_ i: Int) -> Double {
+    let time = 6 + (Double(i) + 0.15 + 0.7 * hashCell(seed, 149 + i)) * 49 / Double(meals)
+    return time < 26 ? time : time + (straggler ? 14 : 8)
+  }
+
+  static func frogDelay(_ seed: Int) -> Double { 1.65 * hashCell(seed, 153) }
+  var frogTime: Double { age - min(max(0, age - 2.4), Self.frogDelay(seed)) }
+  static func frogJumps(_ seed: Int) -> Bool { hashCell(seed, 158) < 0.8 }
+  var frogNearHeron: Bool { action == .frog && plan.heron && !frogOnRight }
+  var leaps: Bool { action == .frog && Self.frogJumps(seed) }
   var startle: Double {
-    guard action == .frog else { return 0 }
+    guard leaps else { return 0 }
+    let age = frogTime
     return ease(3.1, 3.55, age) * ease(5.5, 3.7, age)
   }
 
@@ -79,7 +114,7 @@ extension LakePose {
       right = age < 5
       gap = 12 - Int(6 * ease(3, 5.6, age) * ease(10, 7, age))
       depth = 16
-    case .thunder:
+    case .thunder where startledBirds > 0:
       time = age
       duration = 4.4
       let t = age - (stagedFlash ? Lightning.firstStrike : 0)
@@ -112,7 +147,7 @@ extension LakePose {
     let right = swimsRight
     let sign = right ? 1 : -1
     let center = duckX
-    let wake = 1 - ease(32, 34, age) * ease(41, 39, age)
+    let wake = straggler ? 1 - ease(32, 34, age) * ease(41, 39, age) : 1
     let brood = plan.season.brood
     let delay = lag
     // Keep the entire brood behind the near bird, including on short grids.
@@ -142,7 +177,11 @@ extension LakePose {
           looking
           ? ["...DD....", "..Y#D....", "....PBB#."]
           : [".....DD..", ".....D#Y.", "#...GPB.."]
-        let sip = wrap(age - 15, 23)
+        var sip = Double.infinity
+        for meal in 0..<meals {
+          let t = age - sipTime(meal)
+          if t >= 0 { sip = t }
+        }
         if sip < 1.5 && !looking {
           stamp(["#...GP...", ".LLGGBDD.", "..BBTTD#Y"], x, y, right)
           ring(x: x + sign * 4, y: y + 1, time: sip - 0.5, size: 3, pixel: pixel)
@@ -166,27 +205,41 @@ extension LakePose {
     }
   }
 
+  var surfacing: Gestures { Gestures(seed, 174, 1...3, 0.1..<3.25) }
+
   func drawWaterEdge(grid: SceneGrid, stamp: Stamp, pixel: Plot) {
     guard !plan.frozen else { return }
-    shelteringDucks(shore: grid.shore, stamp: stamp, pixel: pixel)
 
     if action == .ripples {
       let x = SceneEvent.landing(seed)
       let y = SceneEvent.surface(seed, grid: grid)
-      let direction = x < 138 ? 1 : -1
-      let drift = Int(14 * ease(0.35, 2.65, age))
-      let light = ease(0, 0.45, age) * ease(3, 2.3, age)
-      for dx in -2...2 {
-        pixel(x + direction * drift + dx, y + 1, 0x091d32, 0.75 * light)
+      // Keep every ring in the same quiet-water patch as its source.
+      let direction = x % 40 < 20 ? 1 : -1
+      let pulses = surfacing
+      var drift = 0.0
+      for i in 0..<pulses.count {
+        let t = pulses[i]
+        if i > 0 { drift += 7 * ease(pulses[i - 1], t, age) }
+        ring(x: x + direction * i * 7, y: y, time: (age - t) / 1.45, size: 9 - i, pixel: pixel)
       }
-      ring(x: x, y: y, time: (age - 0.45) / 2.2, size: 10, pixel: pixel)
-      ring(x: x + direction * 14, y: y + 1, time: (age - 2.4) / 2, size: 7, pixel: pixel)
+      let last = pulses[pulses.count - 1]
+      let light = ease(0, pulses[0], age) * ease(last + 0.85, last, age)
+      for dx in -2...2 {
+        pixel(x + direction * Int(drift.rounded()) + dx, y + 1, 0x091d32, 0.75 * light)
+      }
+    }
+
+    if let echo = secondSplash {
+      let x = SceneEvent.landing(seed)
+      let dx = x % 40 < 20 ? 10 : -10
+      ring(x: x + dx, y: SceneEvent.surface(seed, grid: grid) + 2, time: age - echo, size: 6, pixel: pixel)
     }
 
     if plan.warm {
+      let age = frogTime
       // Keep the usual right-hand rock. A second frog can surface on a
       // floating pad within stalking distance of the left reeds.
-      let nearby = action == .frog && plan.heron
+      let nearby = frogNearHeron
       let base = nearby ? Heron.water(grid) - 4 : grid.height - 27
       let x = nearby ? Heron.target + 31 : 241
       let bend = (nearby ? 0 : startle) * sin((age - 3.1) * 11)
@@ -196,21 +249,28 @@ extension LakePose {
       stamp(["..GGG..", ".GLLGG.", "#######"], 241, grid.height - 25, true)
       guard action == .frog else { return }
       if nearby {
-        let opacity = ease(0, 0.6, age) * ease(9, 8, age)
+        let opacity = ease(0, 0.6, age) * ease(leaps ? 9 : 6, leaps ? 8 : 5, age)
         let offset = Int((startle * sin((age - 3.1) * 11)).rounded())
         for dx in -4...4 { pixel(x + dx, base + 1 + offset, 0x6a9461, opacity) }
       }
-      if age < 3 {
-        let flutter = age < 2.4 ? Int((sin(age * 22) * 1.4).rounded()) : -1
-        let wingX = between(0, 2.4, nearby ? 157 : 192, x + 4)
-        let wingY = base - 10 - Int((3 * sin(age * 3) * ease(2.4, 1.8, age)).rounded())
+      if age < 3 || (!leaps && age < 4.5) {
+        let flutter = Int((sin(self.age * 22) * 1.4).rounded())
+        let wingX = between(0, 2.4, nearby ? 157 : 192, x + 4) + between(3 + Self.frogDelay(seed), 4.5 + Self.frogDelay(seed), 0, 40)
+        let wingY = base - 10 - Int(18 * sat((age - 3) / 1.5)) - Int((3 * sin(age * 3) * ease(2.4, 1.8, age)).rounded())
         for dx in [-1, 1] {
-          pixel(wingX + dx, wingY - flutter, 0xbceff4, 1)
-          pixel(wingX + dx * 2, wingY, 0x184962, 1)
+          pixel(wingX + dx, wingY - flutter, 0xbceff4, ease(4.5, 3.8, age))
+          pixel(wingX + dx * 2, wingY, 0x184962, ease(4.5, 3.8, age))
         }
-        pixel(wingX, wingY, 0x1e4551, 1)
+        pixel(wingX, wingY, 0x1e4551, ease(4.5, 3.8, age))
       }
-      if plan.heron && age >= 6.7 {
+      if !leaps {
+        if (0.7..<4.9).contains(age) {
+          stamp([".P.F..", ".#FFF.", "YFF###"], x, base + Int(3 * ease(4.4, 4.9, age)), true)
+        }
+        ring(x: x, y: base + 3, time: age - 4.9, size: 4, pixel: pixel)
+        return
+      }
+      if nearby && age >= 6.7 {
         ring(x: Heron.target, y: base + 4, time: age - 6.7, size: 6, pixel: pixel)
         scatter(x: Heron.target, y: base + 5, time: age - 6.9, spread: 15, pixel: pixel)
         return

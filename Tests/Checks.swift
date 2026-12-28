@@ -799,7 +799,7 @@ private func checkRoofBird() {
     precondition(pixels(landing + 0.5, gusty) == base)
     precondition(perched != pixels(landing + 1.2))
     precondition(perched == pixels(landing + 1.9))
-    precondition(pixels(landing + 2.39).max()! / 276 < 115)
+    precondition(pixels(landing + RoofBird.hop(12, 0) + 0.14).max()! / 276 < 115)
     precondition(Set(perched.map { $0 + 2 }) == pixels(landing + 3))
     precondition(pixels(0).isEmpty && pixels(departure + 4.1).isEmpty)
     var windy = sunny, wet = sunny

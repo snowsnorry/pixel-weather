@@ -81,6 +81,14 @@ extension LakePose {
       )
     }
     guard action == .snowSlide && age < 1.8 else { return }
+    if hashCell(seed, 216) < 0.45 {
+      for i in 0..<3 {
+        let t = (age - 0.55 - Double(i) * 0.16) / 0.75
+        if (0..<1).contains(t) {
+          pixel(188 + 3 * i, grid.shore - 16 + Int(13 * t * t), 0xf2fbff, 0.9)
+        }
+      }
+    }
     let y = grid.shore - 25 + Int(10 * ease(0, 1.35, age) + 13 * sq(sat((age - 1.35) / 0.45)))
     for i in -3...3 {
       pixel(192 + i, y + abs(i % 2), 0xf2fbff, 1)

@@ -190,6 +190,7 @@ private final class Painter {
     frame.roomLight = pose.roomLight
     frame.sillLight = pose.sillLight
     frame.passingShadow = pose.passingShadow
+    frame.curtain = pose.curtain
     frame.cabinDimmer = pose.action == .fox ? 1 - ease(0,1.8,pose.age)*ease(10,7,pose.age) : 1
     frame.watchingStorm = pose.alarm.map { (0.65..<2.1).contains($0) } ?? false
     if landscape?.grid != grid {
@@ -327,7 +328,7 @@ private final class Painter {
       }
     }
     if w.fog > 0 { fog(&ctx, m.scene, w.fog, shore, height) }
-    Fireflies.draw(grid: grid, frame: frame, time: t, speed: speed, disturbance: pose.plan.heron ? 0 : water.startle) { x, y, light in
+    Fireflies.draw(grid: grid, frame: frame, time: t, speed: speed, disturbance: water.frogNearHeron ? 0 : water.startle) { x, y, light in
       let core = CGRect(x: Double(x) * cell, y: Double(y) * cell, width: cell, height: cell)
       let style = FillStyle(antialiased: false)
       if light > 0.45 {

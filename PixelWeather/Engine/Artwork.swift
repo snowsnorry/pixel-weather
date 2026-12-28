@@ -192,6 +192,7 @@ struct Frame: Equatable {
   var recentRain = false
   var roomLight = 0.0
   var sillLight = 0.0
+  var curtain = 0.0
   var passingShadow: Double?
   var cabinDimmer = 1.0
   var watchingStorm = false

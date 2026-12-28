@@ -12,12 +12,14 @@ extension Frame {
 /// fire and the passing shadow use animation time, independent of the wind.
 struct Cabin {
   private let attic, left, hearth, right: Double
+  private let curtain: Double
   private let silhouette: Double?
 
   static func heat(at temperature: Double) -> Double { ease(25, -5, temperature) }
 
   init?(frame: Frame) {
     guard let hour = frame.localHour else { return nil }
+    curtain = frame.curtain
     let lamp = frame.lamp * frame.cabinDimmer
     let h = frame.moment.scene
     let morning = ease(4.5, 5.4, h) * ease(7, 6, h)
@@ -41,7 +43,7 @@ struct Cabin {
       silhouette = 187
     } else if let x = frame.passingShadow {
       silhouette = x
-    } else if !frame.fisherOutside && left > 0.8 && (0..<1.4).contains(age) {
+    } else if frame.roomLight == 0 && !frame.fisherOutside && left > 0.8 && (0..<1.4).contains(age) {
       let p = age / 1.4
       silhouette = 183 + 8 * (cycle.isMultiple(of: 2) ? p : 1 - p)
     } else {
@@ -49,12 +51,14 @@ struct Cabin {
     }
   }
 
+  private var spill: Double { left * (1 - 0.88 * curtain) }
+
   // Shade 11 in the winter artwork is reserved for the three window
   // reflections. Use the same positions in the full scene and the ice overlay.
   func lightIce(_ pixels: inout [UInt32], indices: [Int], start: Int, palette: [UInt32]) {
     for i in indices {
       let x = i % 276
-      let power = x < 200 ? left : x < 213 ? hearth : right
+      let power = x < 200 ? spill : x < 213 ? hearth : right
       let ice = palette[10 + (x & 1)]
       pixels[i - start] = tint(ice, (255, 195, 115), 0.29 * power)
     }
@@ -65,6 +69,9 @@ struct Cabin {
     if row < 128 { return attic }
     if x >= 213 { return right }
     if x >= 200 { return hearth }
+    if curtain > 0 {
+      return left * (1 - 0.88 * ease(0, 1, Double(abs(x - 187)) + 4 * curtain - 3))
+    }
     guard let silhouette, row > 130 else { return left }
     let width = row == 131 ? 0.65 : 1.15
     return left * (1 - 0.88 * ease(width + 0.6, width - 0.35, abs(Double(x) - silhouette)))
@@ -72,7 +79,7 @@ struct Cabin {
 
   // Keep the pools on the narrow snowy bank, above the animated ice.
   func lightSnow(grid: SceneGrid, pixels: inout [UInt32]) {
-    for (x, power) in [(187, left), (202, hearth), (215, right)] where power > 0 {
+    for (x, power) in [(187, spill), (202, hearth), (215, right)] where power > 0 {
       for d in 0..<3 {
         for dx in -5...5 {
           let y = grid.shore - 3 + d
