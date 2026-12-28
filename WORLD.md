@@ -86,7 +86,7 @@ Coordinates below are zero-based source pixels, with the origin at top left. The
 
 | Place | Reference or relationship | Uses and restrictions |
 |---|---|---|
-| Cabin | Artwork starts at (178, 112). Door spans x 207–210, y 131–137. Main windows start at x 185, 200 and 213 | Person inside, outside or in transit through the door. Glass masks the silhouette. Cat can appear on the sill. Opening the door can cast warm light |
+| Cabin | Artwork starts at (178, 112). Door spans x 207–210, y 131–137. Main windows start at x 185, 200 and 213 | Person inside, outside or in transit through the door. Glass masks the silhouette. The cat rests on the porch above row 138 at x 185 or 193 and prefers x 189 in the evening light. The right window has two lower panes at x 213–214 and 216–217. Opening the door can cast warm light |
 | Roof and chimney | Ridge near y 116, sparrow around x 190–194 just above it | Perches, cat sunning, shelter under eaves, owl at night. Keep occupants clear of the plume and one another |
 | Path | Across the facade near rows 138–141, linking door to jetty and forest | Walk, meet, carry, scatter crumbs, shovel snow. A thin value change can separate feet from the foundation |
 | Existing jetty | Boards x 148–179 at y 142–143. Piles at x 149, 156, 163, 170 and 177 below the deck | A shared fishing spot, lookout, perch and boarding point. Feet meet the top edge. Keep water effects off the boards. Check winter visibility |
@@ -95,7 +95,7 @@ Coordinates below are zero-based source pixels, with the origin at top left. The
 | Near shallows and banks | Reeds at the lower left and right, open light path between | Frog, insects, fireflies, birds and visiting waterfowl. No domestic path, cabin, second main character or permanent structure here |
 | Frozen lake | Replaces the open water when the scene is frozen | Tracks, windblown snow, a fox crossing and an optional fishing hole. No floating hull, swimming ducks, ordinary splashes or open-water fishing |
 
-Use a few hand-drawn sizes and fixed routes. The grey heron stands 19 pixels tall beside the left reeds at x 56, 39 rows from the bottom. It lowers to 16 pixels to hunt. A fish can land at x 75 on the same waterline. The bird folds its neck in flight and is only six pixels tall on the distant jetty. Ducks and ducklings can grow in steps on approach. Hide transitions in turns, wing beats or occlusion. Preserve square pixels, contact with the ground, direction of travel and recognizable features. The fisher fits a seven-pixel door. The cat's white chest occupies **one source pixel**. See [visual identities](CHARACTERS.md#visual-identities) for the pose references.
+Use a few hand-drawn sizes and fixed routes. The grey heron stands 19 pixels tall beside the left reeds at x 56, 39 rows from the bottom. It lowers to 16 pixels to hunt. A fish can land at x 75 on the same waterline. The bird folds its neck in flight and is only six pixels tall on the distant jetty. Ducks and ducklings can grow in steps on approach. Hide transitions in turns, wing beats or occlusion. Preserve square pixels, contact with the ground, direction of travel and recognizable features. The fisher fits a seven-pixel door. The fisher and cat share a half-pixel grid. The cat’s white chest occupies **one cell on that grid**. See [visual identities](CHARACTERS.md#visual-identities) for the pose references.
 
 ### Shared objects
 

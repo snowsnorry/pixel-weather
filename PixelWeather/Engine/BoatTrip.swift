@@ -69,37 +69,36 @@ extension LakePose {
     return lineStatus(since: 14)
   }
 
-  func row(_ hull: BoatPose, shore: Int, stamp: Stamp, pixel: Plot) {
+  func row(_ hull: BoatPose, shore: Int, figure: Figure, pixel: Plot) {
     let x = hull.x + 13
     let seat = hull.top(13) + 1
     let returning = routeAge > 22
     let t = doorTime
     if t < 6.4 {
       let feet = Int(mix(Double(shore - 1), Double(seat), ease(5.4, 6.4, t)).rounded())
-      walkFisher(x, feet: feet, right: returning, walking: true, stamp: stamp)
+      figure(.walk(age), x, feet, returning)
       return
     }
-    let rowing = t < 14
-    let phase = age * 4.8
-    let lean = rowing ? sin(phase) < -0.15
-      : !earlyReturn && (FishingTrip(seed: seed).bite(at: age - 14)?.age ?? 3) < 0.8
-    stamp(
-      lean
-        ? [".CR..", ".RRR.", ".#S..", ".VJJ.", "..VJS", "..##.", ".###."]
-        : ["CR...", "RRR..", "#S...", "VJJ..", "VJS..", ".##..", ".###."],
-      x, seat, !returning)
+    for dx in -1...0 { pixel(x + dx, seat - 1, 0x754533, 1) }
     // Keep the seat behind the near rim. Break the reflection below the keel.
     for i in 0..<4 {
       pixel(x + i % 2, seat + 8 + i, i == 3 ? 0xab3e23 : 0xe77942, 0.42 - 0.06 * Double(i))
     }
-    if !rowing {
-      cast(x: x, hand: seat - 2, water: seat + 13, start: 14, pixel: pixel)
+    if t >= 14 {
+      let pulling = pullingLine(since: 14)
+      cast(x: x, hand: seat - (pulling ? 3 : 2), water: seat + 13, start: 14, pixel: pixel)
+      figure(pulling ? .reel : .rowMiddle, x, seat, false)
       return
     }
     let sign = returning ? -1 : 1
-    let bladeX = x + sign * Int((9 + 5 * sin(phase)).rounded())
+    let phase = age * 4.8
+    let swing = sin(phase)
+    let reach = Int(swing.rounded())
+    let bladeX = x + sign * Int((9 + 5 * swing).rounded())
     let bladeY = seat + 7 + Int((2 * cos(phase)).rounded())
-    stroke(x + (lean ? 2 : 0) * sign, seat - 2, bladeX, bladeY, 0x76432d, 1, pixel)
+    let grip = x + (returning ? -2 : 1) + reach * sign
+    stroke(grip, seat - 2, bladeX, bladeY, 0x76432d, 1, pixel)
+    figure(reach > 0 ? .rowReach : reach < 0 ? .rowPull : .rowMiddle, x, seat, !returning)
     let push = wrap(phase + .pi / 2, 2 * .pi)
     if push < .pi && cos(phase) > 0 {
       ring(x: bladeX, y: bladeY + 1, time: push / .pi, size: 3, pixel: pixel)

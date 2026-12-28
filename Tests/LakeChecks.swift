@@ -6,6 +6,8 @@ private extension LakePose {
   }
 }
 
+private func ignoreFinePixel(_: Int, _: Int, _: Int, _: Double) {}
+
 func checkLakeLife() {
   let day = DebugScene.Preset.summer.scene.makeDay()
   let noon = day.frame(at: 12)
@@ -122,16 +124,7 @@ func checkLakeLife() {
   rainy.weather = Blend(rain: 1, drops: 1)
   let tucked = LakePlan(rainy)
   precondition(tucked.sill && tucked.catX == nil && LakeAction.window.available(tucked, rainy))
-  for age in [0.2, 2.0] {
-    var bib = 0
-    LakePose(plan: tucked, action: .window, age: age).drawShore(grid: grid, frame: rainy) {
-      x, y, color, _ in
-      guard y < grid.shore, color == 0x101523 || color == 0xc9d2cd else { return }
-      precondition((213...217).contains(x) && x != 215 && (133...134).contains(y))
-      if color == 0xc9d2cd { bib += 1 }
-    }
-    precondition(bib == 1)
-  }
+  checkCatDrawing(noon, rainy, day.frame(at: 20))
 
   precondition(Set(pecks.map { $0.pecks.count }) == Set(0...2))
   precondition(Set(pecks.map { $0.washing.count }) == Set(0...3))
@@ -166,10 +159,10 @@ func checkLakeLife() {
     for tick in 0..<Int(action.duration(seed: 21) * 30) {
       let pose = LakePose(plan: plan, action: action, seed: 21, age: Double(tick) / 30)
       var cap = Set<Int>()
-      pose.drawShore(grid: grid, frame: noon) { x, _, color, _ in
-        if color == 0xb63324 { cap.insert(x) }
-      }
-      precondition(pose.fisherOutside == !cap.isEmpty && cap.count <= 3)
+      pose.drawShore(grid: grid, frame: noon, fine: { x, _, color, _ in
+        if color == 0xc9332d { cap.insert(x) }
+      }, plot: ignoreFinePixel)
+      precondition(pose.fisherOutside == !cap.isEmpty && cap.count <= 8)
     }
   }
   precondition(Set((1...128).map { LakePose(plan: plan, seed: $0).caught }).count == 2)
@@ -185,7 +178,7 @@ func checkLakeLife() {
     for time in hits {
       let pose = LakePose(plan: plan, action: .wood, seed: visit.seed, age: time + 0.1)
       var chip = false
-      pose.drawShore(grid: grid, frame: noon) { _, _, color, _ in
+      pose.drawShore(grid: grid, frame: noon, fine: ignoreFinePixel) { _, _, color, _ in
         if color == 0xf5c384 { chip = true }
       }
       precondition(chip && !pose.stokingFire)
@@ -237,8 +230,10 @@ func checkLakeLife() {
         precondition(surface.boat?.x == hull.x)
       }
       var cap = [Int]()
-      pose.drawShore(grid: grid, frame: frame, boat: hull) { x, y, color, _ in
-        if color == 0xb63324 { cap.append(x) }
+      pose.drawShore(grid: grid, frame: frame, boat: hull, fine: { x, y, color, _ in
+        if color == 0xc9332d { cap.append(x / 2) }
+        precondition((0..<552).contains(x) && (0..<2 * grid.height).contains(y))
+      }) { x, y, _, _ in
         precondition((0..<276).contains(x) && (0..<grid.height).contains(y))
       }
       precondition(pose.fisherOutside == !cap.isEmpty)
@@ -409,7 +404,7 @@ func checkLakeLife() {
   precondition(upright)
   var splash = 0
   LakePose(plan: plan, action: .pierFishing, seed: 21, age: extra + 24.2).drawShore(
-    grid: grid, frame: noon
+    grid: grid, frame: noon, fine: ignoreFinePixel
   ) { x, y, color, _ in
     if color == 0xf2f9e3 && y > grid.shore && x < 151 { splash += 1 }
   }
@@ -420,7 +415,7 @@ func checkLakeLife() {
   let feeding = LakePose(plan: LakePlan(winter), action: .feeder, age: 11)
   precondition(!feeding.fisherOutside)
   var sparrows = Set<Int>()
-  feeding.drawShore(grid: grid, frame: winter) { x, y, color, _ in
+  feeding.drawShore(grid: grid, frame: winter, fine: ignoreFinePixel) { x, y, color, _ in
     if color == 0xba8960 && (228...236).contains(x) && y != grid.shore - 5 {
       sparrows.insert(y)
     }
@@ -522,20 +517,7 @@ func checkLakeLife() {
   precondition(LakePose(plan: plan, action: .deer, age: 7.6).fisherOutside)
   precondition(LakePose(plan: LakePlan(winter), action: .fox, age: 14.5).fisherOutside)
 
-  for pose in LakePose.CatPose.allCases {
-    let rows = pose.rows
-    precondition(rows.allSatisfy { $0.count == rows[0].count })
-    precondition(rows.joined().filter { $0 == "W" }.count == 1)
-  }
-  var strideFrames = Set<[String]>()
-  for tick in 0..<12 {
-    let walk = LakePose(plan: plan, action: .greeting, age: Double(tick) / 15)
-    walk.walkFisher(190, feet: 140, right: true, walking: true) { stamp, _, _, _ in
-      precondition(stamp.count == 7 && stamp.last!.contains("#"))
-      strideFrames.insert(stamp)
-    }
-  }
-  precondition(strideFrames.count == 4)
+  checkFisherDrawing(noon, winter)
 
   let alarmOnIce = LakePose(plan: LakePlan(ice), action: .thunder, age: 1.4)
   alarmOnIce.drawWaterEdge(
@@ -734,40 +716,169 @@ func checkLakeLife() {
         let pose = LakePose(plan: stable, action: action, seed: seed, age: age)
         var frame = source
         frame.route = pose.route
-        func pixels(_ grid: SceneGrid) -> [Int: Int] {
+        func pixels(_ grid: SceneGrid) -> (shore: [Int: Int], cat: [Int: Int], fisher: [Int: Int]) {
+          var fisher = [Int: Int]()
           var result = [Int: Int]()
           let boat = frame.frozen ? nil : BoatPose(frame: frame, grid: grid, wind: 0)
-          pose.drawShore(grid: grid, frame: frame, boat: boat) { x, y, color, alpha in
+          pose.drawShore(grid: grid, frame: frame, boat: boat, fine: { x, y, color, alpha in
+            precondition((0..<552).contains(x) && (grid.header * 2..<grid.height * 2).contains(y))
+            precondition(alpha == 1)
+            fisher[(y - grid.extraSky * 2) * 552 + x] = color
+          }) { x, y, color, alpha in
             precondition((0..<276).contains(x) && (grid.header..<grid.height).contains(y))
             precondition((0...1).contains(alpha))
             if y < grid.shore { result[(y - grid.extraSky) * 276 + x] = color }
           }
-          return result
+          var cat = [Int: Int]()
+          pose.drawCat(grid: grid, dark: frame.lamp > 0.5) { x, y, color, alpha in
+            precondition((0..<552).contains(x) && (grid.header * 2..<grid.height * 2).contains(y))
+            precondition((0...1).contains(alpha))
+            cat[(y - grid.extraSky * 2) * 552 + x] = color
+          }
+          return (result, cat, fisher)
         }
         let small = pixels(grid)
         let tall = pixels(SceneGrid(height: 422, header: 110))
-        if action != .dragonfly && action != .osprey { precondition(small == tall, "Layout drift in \(action), seed \(seed), tick \(tick)") }
-        let bib = small.filter { $0.value == 0xfff5dc || $0.value == 0xb9c4cc }
+        if action != .dragonfly && action != .osprey {
+          precondition(small.shore == tall.shore, "Layout drift in \(action), seed \(seed), tick \(tick)")
+        }
+        precondition(small.fisher == tall.fisher, "Fisher layout drift in \(action), seed \(seed), tick \(tick)")
+        precondition(pose.fisherOutside == !small.fisher.isEmpty)
+        precondition(small.cat == tall.cat)
+        let bib = small.cat.filter { $0.value == 0xfff5dc || $0.value == 0xd4dbdd }
         let outside: Bool
         if case .path = pose.catLocation { outside = true } else { outside = false }
-        let windowBib = small.values.filter { $0 == 0xc9d2cd }.count
+        let windowBib = small.cat.values.filter { $0 == 0xc9d2cd }.count
         precondition(windowBib == (pose.catLocation == .sill ? 1 : 0))
         precondition(
           bib.count == (outside ? 1 : 0),
           "Chest count \(bib.count) in \(action), \(seed), tick \(tick)")
         if let chest = bib.first?.key {
-          let head = chest - 276
-          let betweenEars = small[head - 1] == 0x101523 && small[head + 1] == 0x101523
+          let head = chest - 552
+          let betweenEars = small.cat[head - 1] == 0x101523 && small.cat[head + 1] == 0x101523
           precondition(
-            small[head] == 0x101523 || betweenEars,
+            small.cat[head] == 0x101523 || betweenEars,
             "Chest placement in \(action), seed \(seed), tick \(tick)")
-          precondition((156...210).contains(chest % 276))
+          precondition((156...210).contains(chest % 552 / 2))
         }
       }
     }
   }
   print(
-    "Verified lake clocks, pacing, pause, replay, weather gates, encounters and cat silhouettes")
+    "Verified lake clocks, pacing, pause, replay, weather gates, encounters, fisher and cat silhouettes")
+}
+
+private func checkFisherDrawing(_ day: Frame, _ winter: Frame) {
+  let grid = SceneGrid()
+  for loaded in [false, true] {
+    let steps = (0..<8).map { FisherSprite.walk(Double($0) / 15, carrying: loaded).rows }
+    precondition(Set(steps).count == 4)
+    for step in steps {
+      precondition(step.count == 14 && step.allSatisfy { $0.count == 8 })
+      precondition(step.first == FisherSprite.standing.rows.first && step.last!.contains("#"))
+    }
+    if loaded { precondition(Set(steps.map { $0.prefix(10) }).count == 1) }
+  }
+  var left = [Int: Int](), right = [Int: Int]()
+  let sprite = FisherSprite.standing
+  sprite.draw(x: 200, feet: 139, right: false, dark: false, winter: false) { x, y, color, _ in
+    precondition((396..<404).contains(x) && (266..<280).contains(y))
+    left[y * 552 + x] = color
+  }
+  sprite.draw(x: 200, feet: 139, right: true, dark: false, winter: false) { x, y, color, _ in
+    right[y * 552 + 799 - x] = color
+  }
+  precondition(left == right && left[269 * 552 + 399] == 0x101827)
+
+  var lit = day
+  lit.roomLight = 1
+  lit.passingShadow = 187
+  var panes = Set<Int>()
+  Cabin(frame: lit)!.drawShadow(grid: grid) { x, y, _, alpha in
+    precondition([185, 186, 188, 189].contains(x / 2) && [130, 131, 133, 134].contains(y / 2))
+    precondition((0...1).contains(alpha))
+    panes.insert(x / 2)
+  }
+  precondition(panes == [186, 188])
+  lit.curtain = 1
+  Cabin(frame: lit)!.drawShadow(grid: grid) { _, _, _, _ in preconditionFailure("Shadow on curtain") }
+
+  func seated(_ action: LakeAction, _ time: Double) -> [String] {
+    var frame = action == .rowing ? day : winter
+    let pose = LakePose(plan: LakePlan(frame), action: action, seed: 23, age: time)
+    frame.route = pose.route
+    let hull = BoatPose(frame: frame, grid: grid, wind: 0)
+    var rows = [String]()
+    pose.drawFisher(
+      grid: grid, dark: false, boat: hull,
+      figure: { sprite, x, feet, right in
+        precondition(rows.isEmpty)
+        rows = sprite.rows
+        if action == .rowing {
+          precondition(x == hull.x + 13 && feet == hull.top(13) + 1)
+          precondition(right == (time < 14) && rows.count == 14)
+        } else {
+          precondition(x == LakePose.fishingSpot.x && feet == grid.shore + LakePose.fishingSpot.depth - 1)
+          precondition(!right && rows.count == 12)
+        }
+        precondition(rows.allSatisfy { $0.count == rows[0].count })
+      }, stamp: { _, _, _, _ in }, pixel: ignoreFinePixel)
+    precondition(!rows.isEmpty)
+    return rows
+  }
+  let trip = FishingTrip(seed: 23)
+  for start in [8, trip.extra + 24] {
+    let strokes = (0..<30).map { seated(.rowing, start + Double($0) / 20) }
+    precondition(Set(strokes).count == 3 && Set(strokes.map { $0.suffix(4) }).count == 1)
+  }
+  precondition(seated(.rowing, 15) != seated(.rowing, 15 + trip[0].time))
+  precondition(seated(.iceFishing, 7.85) != seated(.iceFishing, 8.04))
+  precondition(seated(.iceFishing, 9.7) != seated(.iceFishing, 9.7 + trip[0].time))
+  precondition(seated(.iceFishing, trip.extra + 15) == seated(.iceFishing, 9.7))
+}
+
+private func checkCatDrawing(_ day: Frame, _ rain: Frame, _ dusk: Frame) {
+  for pose in LakePose.CatPose.allCases {
+    let rows = pose.rows
+    precondition(rows.count <= 5 && rows.allSatisfy { $0.count == 8 })
+    precondition(rows.joined().filter { $0 == "W" }.count == 1)
+  }
+  let grid = SceneGrid()
+  let plan = LakePlan(day)
+  let home = plan.catX!
+  precondition([185, 193].contains(home) && LakePlan(dusk).catX == 189)
+  let seated = LakePose(plan: plan, action: .cat, age: 0.6, idleTime: 0)
+  var columns = Set<Int>(), rows = Set<Int>()
+  seated.drawCat(grid: grid, dark: false) { x, y, _, alpha in
+    if alpha == 1 { columns.insert(x); rows.insert(y) }
+  }
+  precondition(columns == Set((2 * home - 4)..<(2 * home + 4)))
+  precondition(rows == Set(271...275))
+
+  // Keep the porch lit by the left room, even when the cat moves away.
+  var lit = [UInt32](repeating: 0, count: grid.height * 276)
+  Cabin(frame: dusk)!.lightPorch(grid: grid, pixels: &lit)
+  precondition(lit[137 * 276 + 189] != 0 && lit[138 * 276 + 189] == 0)
+
+  let sheltered = LakePlan(rain)
+  var gestures = Set<Set<Int>>()
+  for seed in 0..<32 {
+    var window = LakePose(plan: sheltered, action: .window, seed: seed, idleTime: 0)
+    window.age = window.windowStart + 0.1
+    var bib = 0
+    var cells = Set<Int>()
+    window.drawCat(grid: grid, dark: true) { x, y, color, _ in
+      precondition((213...217).contains(x / 2) && x / 2 != 215 && (133...134).contains(y / 2))
+      cells.insert(y * 552 + x)
+      if color == 0xc9d2cd {
+        precondition((x / 2 > 215) == (window.windowGesture == 0))
+        bib += 1
+      }
+    }
+    precondition(bib == 1)
+    gestures.insert(cells)
+  }
+  precondition(gestures.count == 3)
 }
 
 private func checkReturnDuringDetail(_ frame: Frame) {
@@ -1009,7 +1120,7 @@ private func checkFishing(_ noon: Frame, _ winter: Frame) {
         let boat = BoatPose(frame: frame, grid: grid, wind: 0)
         var fish = false
         pose.drawFisher(
-          grid: grid, dark: false, boat: boat,
+          grid: grid, dark: false, boat: boat, figure: { _, _, _, _ in },
           stamp: { rows, _, _, _ in
             if rows == ["G#", "P.", ".G"] { fish = true }
           },
@@ -1066,7 +1177,7 @@ private func checkIceHole(_ winter: Frame) {
   let grid = SceneGrid()
   func opacity(_ pose: LakePose) -> Double {
     var result = 0.0
-    pose.drawShore(grid: grid, frame: winter) { x, y, color, alpha in
+    pose.drawShore(grid: grid, frame: winter, fine: ignoreFinePixel) { x, y, color, alpha in
       if x == 150 && y == grid.shore + 24 && color == 0x101523 { result = alpha }
     }
     return result
@@ -1167,8 +1278,10 @@ private func checkAutomaticCrossing(_ noon: Frame) {
     if family.guarding {
       var bib = [Int]()
       var mallard = false
-      pose.drawShore(grid: SceneGrid(), frame: noon) { x, _, color, _ in
-        if color == 0xfff5dc { bib.append(x) }
+      pose.drawCat(grid: SceneGrid(), dark: false) { x, _, color, _ in
+        if color == 0xfff5dc { bib.append(x / 2) }
+      }
+      pose.drawShore(grid: SceneGrid(), frame: noon, fine: ignoreFinePixel) { _, _, color, _ in
         if color == 0x126052 { mallard = true }
       }
       precondition(bib.count == 1 && (166...179).contains(bib[0]) && mallard)
@@ -1176,8 +1289,10 @@ private func checkAutomaticCrossing(_ noon: Frame) {
       // Exercise a compatible shore task regardless of the random draw.
       let watering = LakePose(plan: pose.plan, action: .watering, age: 5, crossing: pose.crossing)
       var colors = Set<Int>()
-      watering.drawShore(grid: SceneGrid(), frame: noon) { _, _, color, _ in colors.insert(color) }
-      precondition(colors.isSuperset(of: [0xb63324, 0x126052, 0xfff5dc]))
+      func collect(_: Int, _: Int, _ color: Int, _: Double) { colors.insert(color) }
+      watering.drawShore(grid: SceneGrid(), frame: noon, fine: collect, plot: collect)
+      watering.drawCat(grid: SceneGrid(), dark: false) { _, _, color, _ in colors.insert(color) }
+      precondition(colors.isSuperset(of: [0xc9332d, 0x126052, 0xfff5dc]))
     }
     if tick == 900 {
       precondition(sample() == pose)

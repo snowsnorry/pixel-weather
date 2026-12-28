@@ -48,7 +48,8 @@ extension LakePose {
 
   var chasing: Bool { hashCell(seed, 168) < 0.73 }
   var fireflies: Int { 3 + Int(5 * hashCell(seed, 169)) }
-  var pursuit: Int { 179 + Int(5 * hashCell(seed, 170)) }
+  // Stop on the level bank before the frog jumps into the lake.
+  var pursuit: Int { 175 + Int(4 * hashCell(seed, 170)) }
   var startledBirds: Int { Int(5 * hashCell(seed, 164)) }
 
   var windowStart: Double { 0.85 + 0.95 * hashCell(seed, 171) }
@@ -83,50 +84,50 @@ extension LakePose {
     return plan.sill && (alarm ?? 3) > 1.6 ? .sill : .inside
   }
 
-  typealias CatStep = (x: Int, lift: Int, right: Bool, pose: CatPose)
+  typealias CatStep = (x: Double, lift: Double, right: Bool, pose: CatPose)
 
-  func cabinCat(_ home: Int, step: CatPose) -> CatStep? {
+  func cabinCat(_ home: Double, step: CatPose) -> CatStep? {
     switch action {
     case .lantern:
       if age < 1.3 { return nil }
-      if age < 4.8 { return (between(1.3, 4.8, home, 193), 0, home < 193, step) }
+      if age < 4.8 && home != 193 { return (travel(1.3, 4.8, home, 193), 0, home < 193, step) }
       if age < 6.7 {
         let swat = swatTime.map { (-0.08..<0.27).contains(age - $0) } ?? false
         return (193, 0, true, swat ? .swat : .sit)
       }
-      if age < 9 { return (between(6.7, 9, 193, 208), 0, true, step) }
-      return (between(12.5, 15, 208, home), 0, false, step)
+      if age < 9 { return (travel(6.7, 9, 193, 208), 0, true, step) }
+      return (travel(12.5, 15, 208, home), 0, false, step)
     case .glow:
       if age < 1 || age >= 10.6 { return nil }
-      let stop = pursuit
+      let stop = Double(pursuit)
       if !chasing { return (home, 0, false, .sit) }
-      if age < 5 { return (between(1, 5, home, stop), 0, home < stop, step) }
+      if age < 5 { return (travel(1, 5, home, stop), 0, home < stop, step) }
       if age < 6 { return (stop, 0, false, .crouch) }
       if age < 6.6 { return recoil(6, from: stop, to: stop + 6) }
       if age < 7.6 { return (stop + 6, 0, false, .sit) }
-      return (between(7.6, 10.6, stop + 6, home), 0, home > stop + 6, step)
+      return (travel(7.6, 10.6, stop + 6, home), 0, home > stop + 6, step)
     case .chores:
       if age < catOut { return (home, 0, false, age > 4 ? .sit : .rest) }
-      if age < 8.6 { return (between(catOut, 8.6, home, 176), 0, false, step) }
+      if age < 8.6 { return (travel(catOut, 8.6, home, 176), 0, false, step) }
       if age < 9.2 { return (176, 0, false, .sit) }
-      if age < 11.7 { return (between(9.2, 11.7, 176, home), 0, true, step) }
+      if age < 11.7 { return (travel(9.2, 11.7, 176, home), 0, true, step) }
     case .bath:
       if hashCell(seed, 83) > 0.75 { return (home, 0, true, .sit) }
-      if age < 1.2 { return (between(0, 1.2, home, 201), 0, true, step) }
-      if age < 4.6 { return (between(1.2, 4.6, 201, 183), 0, false, step) }
+      if age < 1.2 { return (travel(0, 1.2, home, 201), 0, true, step) }
+      if age < 4.6 { return (travel(1.2, 4.6, 201, 183), 0, false, step) }
       if age < dropTime { return (183, 0, false, .crouch) }
       if age < dropTime + 0.6 { return recoil(dropTime, from: 183, to: 190) }
       if age < 7 { return (190, 0, false, .sit) }
-      if age < 9.6 { return (between(7, 9.6, 190, home), 0, home > 190, step) }
+      if age < 9.6 { return (travel(7, 9.6, 190, home), 0, home > 190, step) }
     default: break
     }
     return nil
   }
 
-  func recoil(_ start: Double, from: Int, to: Int) -> CatStep {
+  func recoil(_ start: Double, from: Double, to: Double) -> CatStep {
     let t = sat((routeAge - start) / 0.6)
     return (
-      between(start, start + 0.6, from, to), Int((12 * t * (1 - t)).rounded()), to > from, .leap
+      travel(start, start + 0.6, from, to), 12 * t * (1 - t), to > from, .leap
     )
   }
 
@@ -154,7 +155,7 @@ extension LakePose {
         reach = max(reach, ease(0.26, 0, abs(age - visits[i])))
       }
       let x = Int(mix(197 + 18 * turn + 3 * cos(age * 5), 195, reach).rounded())
-      let y = shore - Int(mix(6 + 5 * turn + 2 * sin(age * 7), 4, reach).rounded())
+      let y = shore - Int(mix(7 + 4 * turn + 2 * sin(age * 7), 6, reach).rounded())
       if light > 0 {
         pixel(x, y, 0xffe6a5, light)
         pixel(x + 1, y + (sin(age * 31) > 0 ? 1 : -1), 0xffedc4, light)
@@ -188,7 +189,7 @@ extension LakePose {
     case .bath:
       for dx in -4...4 { pixel(177 + dx, shore - 1, 0x68a1ac, 0.8 * ease(10, 6, age)) }
       let fall = sat((age - dropTime + 0.4) / 0.4)
-      if fall > 0 && fall < 1 { pixel(182, shore - 14 + Int(11 * fall * fall), 0xf3ffff, 1) }
+      if fall > 0 && fall < 1 { pixel(182, shore - 14 + Int(9 * fall * fall), 0xf3ffff, 1) }
       let exit = sat((age - dropTime - 0.2) / 4)
       let approach = ease(1.8, 0, age)
       let flutter = baths.active(at: age, for: 0.42) && sin(age * 23) > -0.5

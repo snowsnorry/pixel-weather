@@ -53,6 +53,18 @@ struct Cabin {
 
   private var spill: Double { left * (1 - 0.88 * curtain) }
 
+  // Light from the left room falls on the wall above the porch boards.
+  func lightPorch(grid: SceneGrid, pixels: inout [UInt32]) {
+    guard spill > 0 else { return }
+    for row in 135...137 {
+      for x in 180...194 {
+        let falloff = 1 - sq(Double(x - 187) / 8) - sq(Double(row - 135) / 4.3)
+        let i = (row + grid.extraSky) * 276 + x
+        pixels[i] = tint(pixels[i], (255, 189, 102), 0.45 * spill * max(0, falloff))
+      }
+    }
+  }
+
   // Shade 11 in the winter artwork is reserved for the three window
   // reflections. Use the same positions in the full scene and the ice overlay.
   func lightIce(_ pixels: inout [UInt32], indices: [Int], start: Int, palette: [UInt32]) {
@@ -75,6 +87,17 @@ struct Cabin {
     guard let silhouette, row > 130 else { return left }
     let width = row == 131 ? 0.65 : 1.15
     return left * (1 - 0.88 * ease(width + 0.6, width - 0.35, abs(Double(x) - silhouette)))
+  }
+
+  // Sharpen the moving shadow over the room light without painting the frame.
+  func drawShadow(grid: SceneGrid, plot: LakePose.Plot) {
+    guard let silhouette, left > 0, curtain == 0 else { return }
+    let center = Int((silhouette * 2).rounded()) + 1
+    for (row, radius) in [(1, 1), (2, 2), (3, 2), (6, 2), (7, 3), (8, 3), (9, 3)] {
+      for x in (center - radius)..<(center + radius) where (370..<380).contains(x) && x / 2 != 187 {
+        plot(x, 2 * (130 + grid.extraSky) + row, 0x191d32, 0.72 * left)
+      }
+    }
   }
 
   // Keep the pools on the narrow snowy bank, above the animated ice.

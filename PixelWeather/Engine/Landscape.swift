@@ -377,6 +377,7 @@ struct Landscape {
         pixels[i] = rgb[min(3, k + ((v - Double(k) - 0.06) / 0.88 > threshold ? 1 : 0))]
       }
     }
+    cabin?.lightPorch(grid: grid, pixels: &pixels)
     if ice, let cabin {
       cabin.lightSnow(grid: grid, pixels: &pixels)
       cabin.lightIce(&pixels, indices: iceWindows, start: 0, palette: rgb)
@@ -385,7 +386,7 @@ struct Landscape {
       boat.draw(frame: f, night: night, palette: rgb, pixels: &pixels)
       vegetation.drawReeds(f.gust, ink: rgb[0], pixels: &pixels)
     }
-    return Pixels(rgba: pixels, sky: open, snowGlints: snowGlints, sun: sun, boat: boat)
+    return Pixels(rgba: pixels, sky: open, snowGlints: snowGlints, sun: sun, boat: boat, cabin: cabin)
   }
 }
 

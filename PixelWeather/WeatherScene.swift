@@ -114,7 +114,7 @@ struct WidgetMotion {
         else { return false }
         let canvas = Canvas { context, _ in
           context.scaleBy(x: 276.0 / 688, y: 276.0 / 688)
-          painter.draw(&context, frame, base, time, grid)
+          painter.draw(&context, frame, base, time, grid, singleResolution: true)
         }.frame(width: 276, height: CGFloat(grid.height))
         ImageRenderer(content: canvas).render { _, draw in draw(bitmap) }
         return true
@@ -167,6 +167,7 @@ private final class Painter {
   private var snowGlints: SnowGlints?
   private var sun: SkyDisk?
   private var boat: BoatPose?
+  private var cabin: Cabin?
   private var reeds = Set<Int>()
   private var terrainGust = Gust()
   private var starField: StarField?
@@ -180,7 +181,7 @@ private final class Painter {
   }
   func draw(
     _ ctx: inout GraphicsContext, _ frame: Frame, _ base: Color, _ time: Double, _ grid: SceneGrid,
-    stillMotion: SceneMotion? = nil, pose snapshot: LakePose? = nil
+    stillMotion: SceneMotion? = nil, pose snapshot: LakePose? = nil, singleResolution: Bool = false
   ) {
     let pose = snapshot ?? LakePose.resting(frame)
     var frame = frame
@@ -228,6 +229,7 @@ private final class Painter {
       snowGlints = p.snowGlints
       sun = p.sun
       boat = p.boat
+      cabin = p.cabin
       terrainGust = motion.gust
       reeds.removeAll(keepingCapacity: true)
       previous = frame
@@ -286,18 +288,41 @@ private final class Painter {
     if pose.duckPose != nil && reeds.isEmpty {
       reeds = landscape.foregroundReeds(terrainGust)
     }
+    func square(_ x: Int, _ y: Int, _ size: Double, _ hex: Int, _ opacity: Double) {
+      let rect = CGRect(x: Double(x) * size, y: Double(y) * size, width: size, height: size)
+      // Only the archived widget frames have one sample per landscape pixel.
+      // In those frames use area coverage so half-cell details survive.
+      ctx.fill(
+        Path(rect), with: .color(Color(hex: hex).opacity(opacity)),
+        style: FillStyle(antialiased: singleResolution && size < cell))
+    }
+    func fine(_ x: Int, _ y: Int, _ hex: Int, _ opacity: Double) {
+      square(x, y, cell / 2, hex, opacity)
+    }
+    // In a 276-column widget transition, composite each occupied square
+    // once. Four separate quarter-opacity fills would leak the background.
+    var samples = [Int: (r: Int, g: Int, b: Int, count: Int)]()
+    func fisher(_ x: Int, _ y: Int, _ hex: Int, _ opacity: Double) {
+      guard singleResolution else { return fine(x, y, hex, opacity) }
+      let index = y / 2 * 276 + x / 2
+      let c = samples[index] ?? (0, 0, 0, 0)
+      samples[index] = (c.r + (hex >> 16), c.g + ((hex >> 8) & 255), c.b + (hex & 255), c.count + 1)
+    }
+    cabin?.drawShadow(grid: grid, plot: fine)
     pose.drawShore(
       grid: grid, frame: frame, boat: boat,
       hidesDuck: { x, y in
         let index = y * 276 + x
         return landscape.onBank(index) || self.reeds.contains(index)
-      }
+      }, fine: fisher
     ) { x, y, hex, opacity in
-      let rect = CGRect(x: Double(x) * cell, y: Double(y) * cell, width: cell, height: cell)
-      ctx.fill(
-        Path(rect), with: .color(Color(hex: hex).opacity(opacity)),
-        style: FillStyle(antialiased: false))
+      square(x, y, cell, hex, opacity)
     }
+    for (index, c) in samples {
+      let hex = ((c.r / c.count) << 16) | ((c.g / c.count) << 8) | (c.b / c.count)
+      square(index % 276, index / 276, cell, hex, Double(c.count) / 4)
+    }
+    pose.drawCat(grid: grid, dark: frame.lamp > 0.5, plot: fine)
     if w.drops > 0 {
       // Batch the rain into a handful of ink levels, keeping the pixel edges crisp.
       var paths = [Path](repeating: Path(), count: 8)
@@ -484,7 +509,7 @@ extension LakePose {
     let cell = 688.0 / 276
     if debug.guides {
       var route = Path()
-      for (x, y) in [(149, 142), (179, 142), (191, 140), (208, 138), (193, 116), (Heron.x, Heron.water(grid) - grid.extraSky)] {
+      for (x, y) in [(149, 142), (178, 142), (181, 138), (193, 138), (208, 138), (193, 116), (Heron.x, Heron.water(grid) - grid.extraSky)] {
         let point = CGPoint(x: Double(x) * cell, y: Double(y + grid.extraSky) * cell)
         if x == 149 || y == 116 || x == Heron.x {
           route.move(to: point)

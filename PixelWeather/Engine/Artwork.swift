@@ -209,6 +209,7 @@ struct Pixels {
   var snowGlints: SnowGlints?
   var sun: SkyDisk?
   var boat: BoatPose?
+  var cabin: Cabin?
   var image: CGImage {
     let bytes = rgba.withUnsafeBytes { Data($0) }
     return CGImage(

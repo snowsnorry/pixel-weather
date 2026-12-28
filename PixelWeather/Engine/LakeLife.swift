@@ -53,8 +53,10 @@ struct LakePlan: Equatable {
     sill = (5..<22).contains(hour) && (sheltered || frame.temperature < -3 || !daylight)
     if sill || hour < 5 || hour >= 22 {
       catX = nil
+    } else if frame.lamp > 0.5 {
+      catX = 189
     } else {
-      catX = frame.temperature > 28 ? 185 : hashCell(key, window + 8) < 0.55 ? 191 : 182
+      catX = frame.temperature > 28 || hashCell(key, window + 8) >= 0.55 ? 185 : 193
     }
   }
 }
@@ -364,7 +366,8 @@ struct LakePose: Equatable {
       || action == .chores && (1..<10).contains(age)
   }
   var sillLight: Double {
-    guard action == .window && !plan.sill else { return 0 }
+    if plan.sill { return 0.5 }
+    guard action == .window else { return 0 }
     let end = LakeAction.window.duration(seed: seed)
     return 0.78 * ease(0, 0.75, age) * ease(end, end - 0.75, age)
   }

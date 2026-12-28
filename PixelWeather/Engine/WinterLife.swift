@@ -50,24 +50,24 @@ extension LakePose {
     action == .iceFishing && caught && plan.catX != nil && hashCell(seed, 90) < 0.65
   }
 
-  func winterCat(_ home: Int, step: CatPose) -> CatStep? {
+  func winterCat(_ home: Double, step: CatPose) -> CatStep? {
     if action == .snowSlide && age < 4.7 {
-      let direction = home < 190 ? -1 : 1
+      let direction = home < 190 ? -1.0 : 1.0
       let retreat = home + 5 * direction
       if age < 1.8 { return (home, 0, direction < 0, .sit) }
       if age < 2.4 { return recoil(1.8, from: home, to: retreat) }
       if age < 3.6 { return (retreat, 0, direction < 0, .crouch) }
-      return (between(3.6, 4.7, retreat, home), 0, direction < 0, step)
+      return (travel(3.6, 4.7, retreat, home), 0, direction < 0, step)
     }
     let age = routeAge
     guard action == .iceFishing && (3..<22.7).contains(age) else { return nil }
-    if age < 6 { return (between(3, 6, home, 181), 0, false, step) }
+    if age < 6 { return (travel(3, 6, home, 181), 0, false, step) }
     if age < 18 { return (181, 0, false, .sit) }
-    if !slip { return (between(18, 22.7, 181, home), 0, true, step) }
-    if age < 19.4 { return (between(18, 19.4, 181, 177), 0, false, .crouch) }
-    if age < 19.8 { return (between(19.4, 19.8, 177, 174), 0, false, .stretch) }
+    if !slip { return (travel(18, 22.7, 181, home), 0, true, step) }
+    if age < 19.4 { return (travel(18, 19.4, 181, 177), 0, false, .crouch) }
+    if age < 19.8 { return (travel(19.4, 19.8, 177, 174), 0, false, .stretch) }
     if age < 20.4 { return recoil(19.8, from: 174, to: 181) }
-    return (between(20.4, 22.7, 181, home), 0, true, step)
+    return (travel(20.4, 22.7, 181, home), 0, true, step)
   }
 
   func drawWinter(grid: SceneGrid, stamp: Stamp, pixel: Plot) {
@@ -96,26 +96,32 @@ extension LakePose {
     }
   }
 
-  func winterFisher(shore: Int, stamp: Stamp, pixel: Plot) {
+  func winterFisher(shore: Int, figure: Figure, stamp: Stamp, pixel: Plot) {
     let step = SnowTrace.step(doorTime)
     let x = step.x
     let feet = shore + step.depth
     if doorTime < 7.6 {
-      walkFisher(x, feet: feet, right: age > 11.5, walking: true, stamp: stamp)
-      pixel(x, feet - 3, 0x972934, 1)
-      stamp(["BBB", "BSS"], x + (age > 11.5 ? 2 : -2), feet - 1, true)
+      let returning = routeAge > 11.5
+      stamp(["BBB", "BSS"], x + (returning ? 2 : -3), feet - 1, true)
+      figure(.walk(age, carrying: true), x, feet, returning)
       if routeAge > 15.4 && caught { stamp(["PG#"], x - 3, feet - 2, true) }
       return
     }
 
     stamp(["BBBB", "SBB#"], x, feet, true)
+    let hole = Self.holeX
+    if age < Self.drillingTime {
+      let down = sin(age * 17) > 0
+      let hand = feet - (down ? 2 : 4)
+      stroke(x - 2, hand, hole, hand, 0x553532, 1, pixel)
+      stroke(hole, hand, hole, hand + 2, 0x778995, 1, pixel)
+      figure(down ? .drill : .icePull, x, feet - 1, false)
+      return
+    }
+
     let bite = FishingTrip(seed: seed).bite(at: age - Self.drillingTime)
     let t = bite?.age ?? -1
     let tug = (0.1..<1.9).contains(t)
-    stamp(
-      tug ? ["..CR", ".RR#", "SJJV", ".JV.", "###."] : [".CR.", "RR#.", ".SJ.", "SJV.", "###."], x,
-      feet - 2, true)
-    let hole = Self.holeX
     let pull = ease(0.1, 0.75, t) * ease(2.85, 1.8, t)
     let lift = Int(4 * pull)
     let jig = t < 0 && sin(age * 1.3) + sin(age * 0.7) > 1.65 ? -1 : 0
@@ -125,7 +131,7 @@ extension LakePose {
         stamp(["G#", "P.", ".G"], hole, feet + 1 - lift, true)
       }
     }
-    let tap = doorTime < Self.drillingTime ? Int(2 * sin(age * 17)) : jig
-    stroke(x - 1, feet - 3, hole, feet - 3 - lift + tap, 0x553532, 1, pixel)
+    stroke(x - 2, feet - (tug ? 4 : 3), hole, feet - 3 - lift + jig, 0x553532, 1, pixel)
+    figure(tug ? .icePull : .iceWait, x, feet - 1, false)
   }
 }

@@ -33,8 +33,8 @@ Judge the silhouettes in a complete 276-column landscape first. Magnification he
 
 | Inhabitant | Reference pose on the source grid |
 |---|---|
-| Fisher | Red cap with brim, terracotta jacket, dark legs. About 4 × 7 walking, 3 × 6 at the doorway, up to 7 × 6 bending, a little larger aboard the nearer boat. A lantern is a separate moving light |
-| Cat | Black fur, two ears, raised thin tail while walking, curled or trailing tail at rest. About 6 × 4 walking, 5 × 4 sitting. Exactly **one white chest pixel** directly below the head when visible. It stays inside the head outline in both directions |
+| Fisher | Red cap with a brim, one dark eye in profile, orange sleeves, navy overalls and boots. An 8 × 14 sprite occupies 4 × 7 landscape pixels. The figure is six pixels tall in the doorway, bending or on the jetty. A lantern is a separate moving light |
+| Cat | Black fur, two ears, raised thin tail while walking, curled or trailing tail at rest. An 8 × 5 sprite covers 4 × 2½ landscape pixels while walking or sitting. Exactly **one white half-grid cell** directly below the head when visible. It stays inside the head outline in both directions |
 | Sparrow | Three pixels across and a movable head or wing pixel in the existing resting pose. A tiny hop or turn is enough |
 | Heron | Slate wing, pale S-shaped neck, dark plume, warm bill and long legs. Pose B stands 19 pixels tall at the left reeds. Pose D crouches to 16 pixels to hunt. Trailing legs and folded neck in flight |
 | Fish | Dark back, pale belly, forked tail. A suggestion of a head at the surface, then a pitched arc and a broken shadow |
@@ -46,17 +46,20 @@ Judge the silhouettes in a complete 276-column landscape first. Magnification he
 | Deer | Slender legs, long neck, branching antlers on a stag. Fit the far treeline, roughly 8 pixels tall standing there |
 | Owl | Stocky silhouette, two amber eyes, one in profile. The owl is 4 × 5 pixels on the ridge and six pixels wide in flight. Its face and chest keep the same colors. Broad wings fold on the return stroke |
 
-The final cat concept can be reconstructed from these right-facing poses. Each cell is one source pixel. Mirror the whole pose to turn. A dot is transparent, `#` is fur and `W` is the chest. At dusk a cool edge on an ear or the tail can separate the silhouette from the trees. Preserve the black coat even beside a warm lamp.
+The fisher and cat share the same fine grid. The fisher keeps one boot on the ground through four walking poses. Loaded arms stay steady. On the nearer boat the seated figure is seven pixels tall and leans with the oar. On ice the boots hang over the tackle box. A shadow crosses the lit panes of the left window. See [FisherSprite.swift](PixelWeather/Engine/FisherSprite.swift) for the poses.
+
+The cat uses two cells per landscape pixel along each axis. These right-facing poses show the daylight silhouette on the porch. Mirror the whole pose to turn. A dot is transparent, `#` is fur and `W` is the chest. A few dark cells catch cool light on the jetty and at dusk. On the sill the middle two columns stay behind the window frame.
 
 ```text
-Walk      Sit      Crouch    Leap      Rest
-#..#.#    ..#.#    #..#.#    ...#.#    ...#.#
-#..###    ..###    .###W.    ...###    .#####
-.###W.    .##W.    .#..#.    ..##W.    ####W.
-.#..#.    ####.              ##..#.
+Walk       Sit        Crouch     Leap       Rest       Sill
+##...#.#   .....#.#
+#....###   .....###   .....#.#   .....#.#   .....#.#   .....#.#
+.#####W.   ##..##W.   .#######   ...#####   .#######   .....###
+..##.#..   #..####.   ##.###W.   ######W#   .####W#.   #....#W#
+.#..#.#.   .######.   ..#..##.   #....#..   ########   ##...###
 ```
 
-The local art study is `design/shore-studies/tuxedo/gallery.html` when available. It contains 54 views with details, full landscapes, native scale and transparent poses. The repository excludes local design exports. The rules above and the [landmarks](WORLD.md#landmarks-and-scale) stand on their own. Earlier foreground jetty sketches, a ginger cat and a two-pixel bib are superseded.
+The local scale study is `design/shore-studies/tuxedo/scale/place.png` when available. Column B sets the proportions beside the seven-pixel fisher. See [Cat.swift](PixelWeather/Engine/Cat.swift) for all poses and [landmarks](WORLD.md#landmarks-and-scale) for placement.
 
 ## Allowed scenarios
 

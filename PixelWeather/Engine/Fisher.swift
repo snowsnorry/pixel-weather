@@ -186,6 +186,11 @@ extension LakePose {
     }
   }
 
+  func pullingLine(since start: Double) -> Bool {
+    guard !earlyReturn, let bite = FishingTrip(seed: seed).bite(at: age - start) else { return false }
+    return (0.25..<1.9).contains(bite.age)
+  }
+
   // The float stays in the water between bites. Only the opening and closing strokes
   // follow the route clock, so a weather-driven return can reel in at any time.
   func cast(x: Int, hand: Int, water: Int, start: Double, pixel: Plot) {
@@ -219,30 +224,11 @@ extension LakePose {
     }
   }
 
-  // Hold the cap steady. Alternate the leading boot and opposite sleeve
-  // on the same beat so the feet stay on the path through a turn.
-  func walkFisher(_ x: Int, feet: Int, right: Bool, walking: Bool, stamp: Stamp) {
-    let pose = walking ? Int(age * 7.5) % 4 : 0
-    let arms: String
-    let boots: String
-    switch pose {
-    case 1:
-      arms = "SVJ."
-      boots = "..#."
-    case 2:
-      arms = ".VJS"
-      boots = "#..#"
-    case 3:
-      arms = ".VS."
-      boots = ".##."
-    default:
-      arms = ".VJS"
-      boots = ".#.#"
-    }
-    stamp([".CR.", ".RRR", ".#S.", ".VJ.", arms, ".##.", boots], x, feet, right)
-  }
+  typealias Figure = (FisherSprite, Int, Int, Bool) -> Void
 
-  func drawFisher(grid: SceneGrid, dark: Bool, boat: BoatPose?, stamp: Stamp, pixel: Plot) {
+  func drawFisher(
+    grid: SceneGrid, dark: Bool, boat: BoatPose?, figure: Figure, stamp: Stamp, pixel: Plot
+  ) {
     guard
       action == .fox || action == .deer || relocates || action == .chores || action == .lantern
         || action == .greeting
@@ -286,43 +272,43 @@ extension LakePose {
     }
     guard fisherOutside else { return }
     if door < 1 {
-      stamp(["CR.", "#SR", "VJ.", "JS.", "##.", "#.#"], 208, shore - 5, returning)
+      figure(.door, 208, shore - 5, returning)
       return
     }
 
     if relocates {
       let x = 208 - between(6, 8.5, 0, 20) + between(10, 12, 0, 20)
       let walking = (6..<8.5).contains(age) || age >= 10
-      walkFisher(x, feet: shore - 3, right: age < 6 || age >= 10, walking: walking, stamp: stamp)
+      let right = age < 6 || age >= 10
+      let grip = x + (right ? 1 : -2)
       let cast = ease(3.8, 4.2, age) * ease(6, 5.5, age)
-      let tip = x + Int(8 * cast)
-      stroke(x, shore - 5, tip, shore - 12 + Int(4 * cast), 0x563732, 1, pixel)
+      let tip = grip + Int(7 * cast)
+      stroke(grip, shore - 5, tip, shore - 12 + Int(4 * cast), 0x563732, 1, pixel)
       if cast > 0.8 {
         stroke(tip, shore - 8, tip + 2, shore + 6, 0xffefd7, 0.65, pixel)
         pixel(tip + 2, shore + 6, 0xff5d34, 1)
       }
+      figure(walking ? .walk(self.age, carrying: true) : .lantern, x, shore - 3, right)
       return
     }
     if action == .fox {
       let p = sat((door - 1) / 2)
       let x = 208 + Int(3 * p)
       let feet = shore - 3 + Int((plan.frozen ? 18 : 1) * p)
-      if p == 1 {
-        stamp(["..RR..", ".RSS#.", "..JJJ.", ".J.JJ.", "S..##.", "..#.#."], x, feet, true)
-      } else {
-        walkFisher(x, feet: feet, right: !returning, walking: true, stamp: stamp)
-      }
-      pixel(x - 3, feet - 1, 0xffcb71, 1)
-      pixel(x - 3, feet, 0xffb547, 0.55)
+      let right = p < 1 && !returning
+      let lamp = x + (right ? 2 : -3)
+      pixel(lamp, feet - 1, 0xffcb71, 1)
+      pixel(lamp, feet, 0xffb547, 0.55)
+      figure(p == 1 ? .low : .walk(self.age, carrying: true), x, feet, right)
       return
     }
     if action == .iceFishing {
-      winterFisher(shore: shore, stamp: stamp, pixel: pixel)
+      winterFisher(shore: shore, figure: figure, stamp: stamp, pixel: pixel)
       return
     }
     if action == .rowing && door >= 5.4 {
       guard let boat else { return }
-      row(boat, shore: shore, stamp: stamp, pixel: pixel)
+      row(boat, shore: shore, figure: figure, pixel: pixel)
       return
     }
     let target: Int
@@ -341,15 +327,13 @@ extension LakePose {
       x = 208 + Int((Double(target - 208) * sat((door - 1) / (arrival - 1))).rounded())
     }
     let feet = shore - (x < 180 ? 1 : 3)
-    let right = (target > 208) != returning
-    if bucket && (age < arrival || age >= 31.5) {
-      drawBucket(x + 2, feet - 1, stamp: stamp, pixel: pixel)
-    }
+    let walking = door < arrival && !(action == .rowing && (31.7..<32.45).contains(age))
+    let right = (target > 208) != (walking && returning)
+    let carryingBucket = bucket && (age < arrival || age >= 31.5)
     if action == .pierFishing && door >= arrival && age < 21 {
-      let lean = (FishingTrip(seed: seed).bite(at: self.age - arrival)?.age ?? 3) < 0.8
-      stamp(lean ? ["CR..", "RR#.", "SJ..", "SJV.", "###.", "#..#"]
-                 : [".CR.", "RR#.", ".SJ.", "SJV.", "###.", "#..#"], x, feet, true)
-      cast(x: x, hand: feet - 2, water: shore + 11, start: arrival, pixel: pixel)
+      let lean = pullingLine(since: arrival)
+      cast(x: x, hand: feet - (lean ? 3 : 2), water: shore + 11, start: arrival, pixel: pixel)
+      figure(lean ? .pull : .pier, x, feet, false)
       return
     }
     let tying = action == .rowing && (30.6..<31.15).contains(age)
@@ -361,20 +345,26 @@ extension LakePose {
       let hand = x - 3
       stamp(["PG#", "#.."], hand, feet, true)
     }
-    if (follows && (4.35..<(greetingEnd - 0.25)).contains(age)) || offering || tying {
-      stamp(["..RR..", ".RSS#.", "..JJJ.", ".J.JJ.", "S..##.", "..#.#."], x, feet, true)
-    } else {
-      walkFisher(
-        x, feet: feet, right: right,
-        walking: door < arrival && !(action == .rowing && (31.7..<32.45).contains(age)),
-        stamp: stamp)
+    let carrying = carryingBucket || action == .lantern || action == .watering || (action == .wood && returning)
+    var sprite: FisherSprite = walking ? .walk(self.age, carrying: carrying) : .standing
+    if follows && (4.35..<(greetingEnd - 0.25)).contains(age) {
+      // The cat is on the raised porch. Reach across to its head.
+      figure(.greeting, x, feet, false)
+      return
     }
-    if plan.season == .winter { pixel(x - 1, feet - 3, 0x952438, 1) }
-    if action == .feeder && door >= arrival {
-      for dx in 1...3 { pixel(x + dx, feet - 3, 0xffc583, 1) }
+    if offering || tying {
+      figure(.low, x, feet, false)
+      return
+    }
+    if carryingBucket {
+      drawBucket(x + (right ? 2 : -3), feet - 1, stamp: stamp, pixel: pixel)
+    } else if action == .feeder && door >= arrival {
+      sprite = .reach
+      for dx in 2...3 { pixel(x + dx, feet - 3, 0xffc583, 1) }
       pixel(x + 4, feet - 3, 0xf2bd50, 1)
     } else if action == .watering {
-      let can = x + (door < arrival && returning ? -2 : 2)
+      if !walking { sprite = .lantern }
+      let can = x + (right ? 2 : -3)
       stamp([".G.", "LLL", "GGG"], can, feet - 1, true)
       if door >= arrival, let reach = wateringReach {
         pixel(x + 4, feet - 3, 0xb5c9ca, 1)
@@ -388,15 +378,18 @@ extension LakePose {
         let phase = age - logs.hit(i)
         if (-0.7..<0.3).contains(phase) { hit = phase + 0.7 }
       }
-      let y = feet - 2 - Int(6 * ease(0.7, 0.4, hit) * ease(0, 0.32, hit))
-      stroke(x + 1, feet - 2, x + 4, y, 0x773e2e, 1, pixel)
+      let lift = ease(0.7, 0.4, hit) * ease(0, 0.32, hit)
+      sprite = lift > 0.45 ? .chop : .reach
+      let y = feet - 2 - Int(6 * lift)
+      stroke(x + 1, feet - (lift > 0.45 ? 4 : 3), x + 4, y, 0x773e2e, 1, pixel)
       pixel(x + 4, y - 1, 0xb7d2cb, 1)
       stamp(["SS#", "###"], x + 4, feet, true)
       if (0.7..<1).contains(hit) { pixel(x + 6, feet - 3, 0xf5c384, 1) }
     } else if action == .wood && returning {
       stamp(["SS#", "S##"], x - 2, feet - 2, true)
     } else if action == .lantern {
-      let hand = x - 3
+      if !walking { sprite = .lantern }
+      let hand = x + (right ? 2 : -3)
       let light = ease(2.8, 3.3, age)
       for dx in -2...2 {
         pixel(hand + dx, feet - 2, 0xffad48, light * 0.5)
@@ -408,5 +401,6 @@ extension LakePose {
       pixel(hand, feet - 2, 0xffdf84, 1)
       pixel(hand, feet, 0xffce68, 0.6)
     }
+    figure(sprite, x, feet, right)
   }
 }
