@@ -89,7 +89,7 @@ final class PixelWeatherUITests: XCTestCase {
       winter.lifetime = .keepAlways
       add(winter)
       for (group, action, stops) in [
-        ("Cabin and jetty", "Jetty fishing", 10),
+        ("Cabin and jetty", "Jetty fishing", 14),
         ("Seasonal scenes", "Fill the feeder", 6),
         ("Sky and roof", "After the flash", 4),
         ("Cabin and jetty", "Lantern and moth", 3),

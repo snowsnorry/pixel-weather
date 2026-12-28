@@ -25,8 +25,18 @@ extension LakePose {
     let start = (hour < 12 ? 7.0 : 16.0) + hashCell(time.place, day)
     let phase = (hour - start) * 2
     guard (0..<1).contains(phase) else { return nil }
-    let age = phase * 36
-    return LakePose(plan: plan, action: .rowing, seed: seed, age: age, remaining: 36 - age)
+    // Keep the same hull position for the widget and the live visit, even with different bites.
+    let duration = LakeAction.rowing.duration(seed: seed)
+    let travel = 0.125  // Reserve one eighth of the forecast window for each leg.
+    let age: Double
+    if phase < travel {
+      age = 14 * phase / travel
+    } else if phase > 1 - travel {
+      age = duration - 14 * (1 - phase) / travel
+    } else {
+      age = mix(14, duration - 14, (phase - travel) / (1 - 2 * travel))
+    }
+    return LakePose(plan: plan, action: .rowing, seed: seed, age: age, remaining: duration - age)
   }
 
   static func resting(_ frame: Frame, plan: LakePlan? = nil, now: Double? = nil) -> LakePose {
@@ -42,9 +52,10 @@ extension LakePose {
   }
 
   var offering: Bool {
-    action == .rowing && !earlyReturn && caught && plan.catX != nil && (31.7..<32.45).contains(age)
+    action == .rowing && !earlyReturn && caught && plan.catX != nil && (31.7..<32.45).contains(routeAge)
   }
   var boatStatus: String {
+    let age = routeAge
     if offering { return "Share the catch" }
     if earlyReturn {
       if age < 22 { return "Reel in" }
@@ -55,13 +66,13 @@ extension LakePose {
     if doorTime < 5.4 { return age < 18 ? "Walk to berth" : "Return home" }
     if doorTime < 6.4 { return age < 18 ? "Boarding" : "Step ashore" }
     if doorTime < 14 { return age < 18 ? "Row out" : "Row back" }
-    return age < 17.65 ? "Cast and wait" : caught ? "Bite → catch" : "Bite → escape"
+    return lineStatus(since: 14)
   }
 
   func row(_ hull: BoatPose, shore: Int, stamp: Stamp, pixel: Plot) {
     let x = hull.x + 13
     let seat = hull.top(13) + 1
-    let returning = age > 22
+    let returning = routeAge > 22
     let t = doorTime
     if t < 6.4 {
       let feet = Int(mix(Double(shore - 1), Double(seat), ease(5.4, 6.4, t)).rounded())
@@ -70,7 +81,8 @@ extension LakePose {
     }
     let rowing = t < 14
     let phase = age * 4.8
-    let lean = rowing ? sin(phase) < -0.15 : (17.7..<18.5).contains(age)
+    let lean = rowing ? sin(phase) < -0.15
+      : !earlyReturn && (FishingTrip(seed: seed).bite(at: age - 14)?.age ?? 3) < 0.8
     stamp(
       lean
         ? [".CR..", ".RRR.", ".#S..", ".VJJ.", "..VJS", "..##.", ".###."]
@@ -81,7 +93,7 @@ extension LakePose {
       pixel(x + i % 2, seat + 8 + i, i == 3 ? 0xab3e23 : 0xe77942, 0.42 - 0.06 * Double(i))
     }
     if !rowing {
-      cast(x: x, hand: seat - 2, water: seat + 13, time: age - 14, pixel: pixel)
+      cast(x: x, hand: seat - 2, water: seat + 13, start: 14, pixel: pixel)
       return
     }
     let sign = returning ? -1 : 1

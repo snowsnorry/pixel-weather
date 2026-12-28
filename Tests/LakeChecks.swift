@@ -13,6 +13,7 @@ func checkLakeLife() {
   checkAutomaticCrossing(noon)
   let night = day.frame(at: 0)
   let plan = LakePlan(noon)
+  let extra = FishingTrip(seed: 21).extra
   let grid = SceneGrid()
   precondition(plan.catX != nil && plan.fishing && plan.warm)
   precondition(LakePlan(night).catX == nil)
@@ -99,12 +100,16 @@ func checkLakeLife() {
   precondition(draw(204, noon).blocked)
 
   let shower = LakeSession()
-  _ = shower.sample(frame: storm, time: 1)
-  precondition(shower.sample(frame: noon, time: 1.05).wetSeconds == 6)
-  for tick in 1...65 { _ = shower.sample(frame: noon, time: 1.05 + Double(tick) / 10) }
-  precondition(shower.sample(frame: noon, time: 8).wetSeconds == 0)
-  _ = shower.sample(frame: storm, time: 9)
-  precondition(shower.sample(frame: noon, time: 10, seeking: true).wetSeconds == 0)
+  // Keep the sparrow bath from refreshing the eaves during the drip check.
+  let showerVisit = LakeControls(seed: 1)
+  _ = shower.sample(frame: storm, time: 1, debug: showerVisit)
+  precondition(shower.sample(frame: noon, time: 1.05, debug: showerVisit).wetSeconds == 6)
+  for tick in 1...65 {
+    _ = shower.sample(frame: noon, time: 1.05 + Double(tick) / 10, debug: showerVisit)
+  }
+  precondition(shower.sample(frame: noon, time: 8, debug: showerVisit).wetSeconds == 0)
+  _ = shower.sample(frame: storm, time: 9, debug: showerVisit)
+  precondition(shower.sample(frame: noon, time: 10, seeking: true, debug: showerVisit).wetSeconds == 0)
 
   let pecks = (1...80).map { LakePose(plan: plan, action: .jetty, seed: $0, age: 5.3) }
   precondition(pecks.contains { $0.pecking } && pecks.contains { $0.beetle && !$0.pecking })
@@ -141,7 +146,7 @@ func checkLakeLife() {
       precondition(pose.fisherOutside == !cap.isEmpty && cap.count <= 3)
     }
   }
-  precondition(Set((1...32).map { LakePose(plan: plan, seed: $0).caught }).count == 2)
+  precondition(Set((1...128).map { LakePose(plan: plan, seed: $0).caught }).count == 2)
 
   let fire = LakePose(plan: plan, action: .wood, age: 12.5)
   precondition(fire.stokingFire && !fire.fisherOutside)
@@ -157,7 +162,7 @@ func checkLakeLife() {
   precondition(outbound.age == 10 && outbound.fisherOutside)
   controls.rainAhead = true
   let returning = draw(100)
-  precondition(returning.earlyReturn && returning.age == 26 && returning.route == outbound.route)
+  precondition(returning.earlyReturn && returning.age == 26 + extra && returning.route == outbound.route)
   precondition(draw(100, storm).fisherOutside)
   precondition(draw(100, ice).action == nil)
   var tripCount = 0
@@ -174,13 +179,13 @@ func checkLakeLife() {
   for grid in [SceneGrid(), SceneGrid(height: 427, header: 110)] {
     let landscape = Landscape(grid: grid)
     var lastX = 151
-    for tick in 0..<1080 {
+    for tick in 0..<Int(LakeAction.rowing.duration(seed: 21) * 30) {
       let pose = LakePose(plan: plan, action: .rowing, seed: 21, age: Double(tick) / 30)
       var frame = noon
       frame.route = pose.route
       frame.wave = pose.age * 0.5
       frame.gust = Gust(cycles: pose.age, wind: 4)
-      let hull = BoatPose(frame: frame, grid: grid, wind: 0.28)
+      let hull = BoatPose(frame: frame, grid: grid, wind: min(1, hypot(frame.wind, frame.towardViewer) / 14))
       precondition(abs(hull.x - lastX) <= 1)
       lastX = hull.x
       if tick.isMultiple(of: 90) {
@@ -208,12 +213,13 @@ func checkLakeLife() {
   precondition(LakePose(plan: plan, action: .frog, age: 6).startle == 0)
 
   let winter = DebugScene.Preset.ice.scene.makeDay().frame(at: 12)
+  checkFishing(noon, winter)
   checkIceHole(winter)
   precondition(LakeAction.iceFishing.available(LakePlan(winter), winter))
   precondition(!LakeAction.iceFishing.available(plan, noon))
   controls = LakeControls(action: .iceFishing, seed: 21, speed: 0)
-  _ = draw(500, winter)
-  for _ in 0...LakeAction.iceFishing.stops.count {
+  let initialWinter = draw(500, winter)
+  for _ in 0...initialWinter.stops.count {
     controls.skips += 1
     _ = draw(500, winter)
   }
@@ -320,17 +326,17 @@ func checkLakeLife() {
     precondition((7...11).contains(count))
   }
 
-  let bucket = LakePose(plan: plan, action: .pierFishing, seed: 21, age: 23.45)
+  let bucket = LakePose(plan: plan, action: .pierFishing, seed: 21, age: extra + 23.45)
   precondition(bucket.tipped && bucket.caught && !bucket.fisherOutside)
   var upright = false
   for seed in 1...150 {
-    let pose = LakePose(plan: plan, action: .pierFishing, seed: seed, age: 23.45)
+    let pose = LakePose(plan: plan, action: .pierFishing, seed: seed, age: FishingTrip(seed: seed).extra + 23.45)
     if pose.bucket && !pose.tipped { upright = true }
     if !pose.caught { precondition(!pose.bucket) }
   }
   precondition(upright)
   var splash = 0
-  LakePose(plan: plan, action: .pierFishing, seed: 21, age: 24.2).drawShore(
+  LakePose(plan: plan, action: .pierFishing, seed: 21, age: extra + 24.2).drawShore(
     grid: grid, frame: noon
   ) { x, y, color, _ in
     if color == 0xf2f9e3 && y > grid.shore && x < 151 { splash += 1 }
@@ -404,7 +410,7 @@ func checkLakeLife() {
   precondition(LakeAction.fish.duration(seed: 21) < 4)
   precondition(LakePose(plan: hunt, action: .wood, seed: 21, age: 6).flushedHeron)
 
-  let landing = LakePose(plan: plan, action: .rowing, seed: 21, age: 32)
+  let landing = LakePose(plan: plan, action: .rowing, seed: 21, age: extra + 32)
   precondition(landing.offering)
   var hurried = landing
   hurried.earlyReturn = true
@@ -416,15 +422,15 @@ func checkLakeLife() {
   let casting = reeling.sample(frame: noon, time: 1, debug: boatControls)
   boatControls.rainAhead = true
   let alarmed = reeling.sample(frame: noon, time: 1, debug: boatControls)
-  precondition(alarmed.age == 21 && alarmed.route == casting.route)
+  precondition(alarmed.age == extra + 21 && alarmed.route == casting.route)
   boatControls.steps += 15
-  precondition(reeling.sample(frame: noon, time: 1, debug: boatControls).age == 21.5)
+  precondition(reeling.sample(frame: noon, time: 1, debug: boatControls).age == extra + 21.5)
 
   let frost = LakeAction.iceFishing.rehearsal.makeDay().frame(at: 12)
-  let edgeCat = LakePose(plan: LakePlan(frost), action: .iceFishing, seed: 21, age: 20.1)
+  let edgeCat = LakePose(plan: LakePlan(frost), action: .iceFishing, seed: 21, age: extra + 20.1)
   precondition(edgeCat.slip && edgeCat.winterCat(182, step: .walk)!.lift > 0)
-  precondition(!LakePose(plan: LakePlan(winter), action: .iceFishing, seed: 21, age: 20).slip)
-  for age in stride(from: 3.0, to: 22.7, by: 0.03) {
+  precondition(!LakePose(plan: LakePlan(winter), action: .iceFishing, seed: 21, age: extra + 20).slip)
+  for age in stride(from: 3.0, to: extra + 22.7, by: 0.03) {
     var cat = edgeCat
     cat.age = age
     precondition(cat.winterCat(182, step: .walk)!.x >= 174)
@@ -467,7 +473,9 @@ func checkLakeLife() {
   let trip = LakePose(plan: plan, action: .rowing, age: 12)
   precondition(trip.admits(.fish, seed: 21) && trip.admits(.cat, seed: 21))
   precondition(!trip.admits(.fish, seed: 53) && !trip.admits(.ducks, seed: 21))
-  precondition(!trip.admits(.roof, seed: 21))
+  precondition(trip.admits(.roof, seed: 21))
+  let nearHome = LakePose(plan: plan, action: .rowing, seed: 21, age: extra + 22)
+  precondition(!nearHome.admits(.roof, seed: 21))
   let perched = LakePose(plan: plan, detail: LakeActivity(action: .roof, seed: 21))
   precondition(perched.admits(.rowing, seed: 21) && !perched.admits(.jetty, seed: 21))
   let flock = LakePose(plan: plan, sky: LakeActivity(action: .flock, seed: 21))
@@ -502,10 +510,10 @@ func checkLakeLife() {
           }
           if detail.action == .cat {
             let reserved = main == .rowing ? 26.0..<34.0 : 4.0..<(running.bucket ? 27.5 : 18.0)
-            precondition(!reserved.contains(running.age))
+            precondition(!reserved.contains(running.routeAge))
           }
           if main == .rowing && detail.action == .roof {
-            precondition(!(24..<32).contains(running.age))
+            precondition(!(24..<32).contains(running.routeAge))
           }
         }
       }
@@ -679,6 +687,77 @@ private func checkReedsAndMallards(_ noon: Frame) {
   }
 }
 
+private func checkFishing(_ noon: Frame, _ winter: Frame) {
+  let grid = SceneGrid()
+  var outcomes = Set<Int>()
+  var shortFirst = Set<Bool>()
+  for seed in 1...256 {
+    let trip = FishingTrip(seed: seed)
+    let a = trip.second - trip.first, b = trip.third - trip.second
+    precondition((15...28).contains(trip.first))
+    precondition((12...22).contains(min(a, b)) && (28...48).contains(max(a, b)))
+    shortFirst.insert(a < b)
+    outcomes.insert([trip.landedFirst, trip.landedSecond, trip.landedThird].filter { $0 }.count)
+    precondition(!trip.hasFish(at: trip.first) && trip.hasFish(at: trip.third + 3) == trip.caught)
+  }
+  precondition(outcomes == Set(0...3) && shortFirst.count == 2)
+
+  for (action, start) in [(LakeAction.rowing, 14.0), (.pierFishing, 6.7), (.iceFishing, 8.6)] {
+    let source = action == .iceFishing ? winter : noon
+    let plan = LakePlan(source)
+    for seed in [21, 22, 47] {
+      let trip = FishingTrip(seed: seed)
+      let duration = action.duration(seed: seed)
+      let returnTime = action == .pierFishing && LakePose.leavesBucket(seed) ? 24.7 : start
+      precondition(duration - start - returnTime >= 60)
+      var pose = LakePose(plan: plan, action: action, seed: seed)
+      // Check the rendered catches as well as the schedule. A lost bite still moves the rod.
+      func showsFish(_ time: Double) -> Bool {
+        pose.age = start + time
+        var frame = source
+        frame.route = pose.route
+        let boat = BoatPose(frame: frame, grid: grid, wind: 0)
+        var fish = false
+        pose.drawFisher(
+          grid: grid, dark: false, boat: boat,
+          stamp: { rows, _, _, _ in
+            if rows == ["G#", "P.", ".G"] { fish = true }
+          },
+          pixel: { _, _, color, _ in
+            if color == 0x8be4dd { fish = true }
+          })
+        return fish
+      }
+      for (time, landed) in [(trip.first, trip.landedFirst), (trip.second, trip.landedSecond),
+                             (trip.third, trip.landedThird)] {
+        precondition(!showsFish(time - 1) && showsFish(time + 1.1) == landed)
+        precondition(pose.fisherOutside && pose.doorTime >= start)
+        precondition(!showsFish(time + 4))
+      }
+    }
+
+    // Follow an entire automatic visit at normal speed while other actors keep moving.
+    let controls = LakeControls(seed: action == .pierFishing ? 492 : 32)
+    let session = LakeSession()
+    var starts = Set<Int>()
+    var seen = false
+    for tick in 0...1600 {
+      let live = session.sample(frame: source, time: 1 + Double(tick) / 10, debug: controls)
+      if live.action != action {
+        if seen { break }
+        continue
+      }
+      seen = true
+      if live.doorTime >= start {
+        for event in live.events where event.age == 0 && event.action != action {
+          starts.insert(event.seed)
+        }
+      }
+    }
+    precondition(starts.count >= 4, action.rawValue)
+  }
+}
+
 private func checkIceHole(_ winter: Frame) {
   let grid = SceneGrid()
   func opacity(_ pose: LakePose) -> Double {
@@ -699,16 +778,16 @@ private func checkIceHole(_ winter: Frame) {
   precondition(sample().action == .iceFishing)
   var previous = 1.0
   var overlap = false
-  for second in 1...39 {
+  let duration = Int(LakeAction.iceFishing.duration(seed: controls.seed))
+  for second in 1...(duration + 16) {
     controls.steps += 30
     let pose = sample()
     let alpha = opacity(pose)
-    switch second {
-    case 1...8: precondition(alpha == 0)
-    case 9...28: precondition(alpha == 1)
-    case 29...37:
+    switch second - duration {
+    case ...5: precondition(alpha == (second <= 8 ? 0 : 1))
+    case 6...14:
       precondition(alpha > 0 && alpha < previous)
-      if second == 33 { precondition(abs(alpha - 0.5) < 0.001) }
+      if second == duration + 10 { precondition(abs(alpha - 0.5) < 0.001) }
       if pose.action != nil { overlap = true }
       previous = alpha
       precondition(sample() == pose)

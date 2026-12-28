@@ -1,18 +1,85 @@
 import Foundation
 
+/// Seconds from the first cast. The same seed gives the same bites on replay or a skipped frame.
+struct FishingTrip {
+  let first, second, third: Double
+  let extra: Double
+  let landedFirst, landedSecond, landedThird: Bool
+
+  init(seed: Int) {
+    first = 15 + floor(14 * hashCell(seed, 110))
+    let short = 12 + floor(11 * hashCell(seed, 111))
+    let long = 28 + floor(21 * hashCell(seed, 112))
+    second = first + (hashCell(seed, 113) < 0.5 ? short : long)
+    third = first + short + long
+    // Each route already includes a few seconds to put away the rod.
+    extra = third + 3 + floor(7 * hashCell(seed, 114))
+    landedFirst = hashCell(seed, 62) < 0.45
+    landedSecond = hashCell(seed, 115) < 0.55
+    landedThird = hashCell(seed, 116) < 0.55
+  }
+
+  var caught: Bool { landedFirst || landedSecond || landedThird }
+
+  func bite(at time: Double) -> (age: Double, landed: Bool)? {
+    if time < first { return nil }
+    let bite = time >= third ? (third, landedThird)
+      : time >= second ? (second, landedSecond) : (first, landedFirst)
+    return time - bite.0 < 4 ? (time - bite.0, bite.1) : nil
+  }
+
+  func hasFish(at time: Double) -> Bool {
+    (landedFirst && time >= first + 2) || (landedSecond && time >= second + 2)
+      || (landedThird && time >= third + 2)
+  }
+}
+
 extension LakePose {
   typealias Stamp = ([String], Int, Int, Bool) -> Void
 
   static func leavesBucket(_ seed: Int) -> Bool {
-    catchesFish(seed) && hashCell(seed, 69) < 0.3
+    FishingTrip(seed: seed).caught && hashCell(seed, 69) < 0.3
   }
 
   var bucket: Bool { action == .pierFishing && Self.leavesBucket(seed) }
-  var tipped: Bool { bucket && plan.catX != nil && hashCell(seed, 70) < 0.7 && age >= 23 }
+  var tipped: Bool { bucket && plan.catX != nil && hashCell(seed, 70) < 0.7 && routeAge >= 23 }
+  var caught: Bool { FishingTrip(seed: seed).caught }
+
+  // Hold the travel choreography at the fishing spot while the line runs on real visit time.
+  func routeTime(_ seconds: Double) -> Double {
+    let hold: Double
+    switch action {
+    case .rowing: hold = 15
+    case .pierFishing: hold = 9
+    case .iceFishing: hold = 10
+    default: return seconds
+    }
+    return min(seconds, max(hold, seconds - FishingTrip(seed: seed).extra))
+  }
+
+  var routeAge: Double { routeTime(age) }
+
   var stops: [Double] {
-    let stops = action?.stops ?? []
-    if relocates { return stops + [5, 7.5, 9, 11.5] }
-    return bucket ? stops + [21.7, 22.8, 23.45, 24.2, 26, 31, 35] : stops
+    guard let action else { return [] }
+    if relocates { return action.stops + [5, 7.5, 9, 11.5] }
+    let start: Double
+    var home: [Double]
+    switch action {
+    case .rowing:
+      start = 14
+      home = [25, 27.5, 29.8, 31, 31.7, 32.3, 34]
+    case .pierFishing:
+      start = 6.7
+      home = [16, 20]
+      if bucket { home += [21.7, 22.8, 23.45, 24.2, 26, 31, 35] }
+    case .iceFishing:
+      start = Self.drillingTime
+      home = [14.5, 17.5, 19.5, 20.1, 21]
+    default: return action.stops
+    }
+    let trip = FishingTrip(seed: seed)
+    let bites = [trip.first, trip.second, trip.third].flatMap { [start + $0 + 0.2, start + $0 + 1.1] }
+    return action.stops + bites + home.map { $0 + trip.extra }
   }
 
   // Keep the walk out and the walk home on exactly the same path.
@@ -22,23 +89,33 @@ extension LakePose {
     if relocates { return min(age - 2.7, 13 - age) }
     if action == .chores { return min(age - 4.7, 12 - age) }
     if action == .feeder { return min(age, 10 - age) }
-    if bucket { return age < 22 ? min(age, 21 - age) : min(age - 24, 39 - age) }
+    if bucket {
+      let t = routeAge
+      return t < 22 ? min(t, 21 - t) : min(t - 24, 39 - t)
+    }
     return min(age, (action == .wood ? 12 : action?.duration(seed: seed) ?? 0) - age)
   }
 
+  func lineStatus(since start: Double) -> String {
+    if earlyReturn { return "Reel in" }
+    guard let bite = FishingTrip(seed: seed).bite(at: age - start) else {
+      return action == .iceFishing ? "Watch the line" : "Watch the float"
+    }
+    if bite.age < 0.5 { return "Bite" }
+    return bite.landed ? "Reel in a fish" : "Fish slips away"
+  }
+
   var fishingStatus: String {
-    if bucket && age > 14 {
-      if age > 24.4 { return "Retrieve bucket" }
+    if bucket && routeAge > 14 {
+      if routeAge > 24.4 { return "Retrieve bucket" }
       return tipped ? "Bucket tips → fish escapes" : "Catch on the jetty"
     }
     if doorTime < 6.7 { return age < 7 ? "Walk to jetty" : "Return home" }
-    return age < 10.5 ? "Watch the float" : caught ? "Bite → catch" : "Bite → escape"
+    return lineStatus(since: 6.7)
   }
 
-  static func catchesFish(_ seed: Int) -> Bool { hashCell(seed, 62) < 0.45 }
-  var caught: Bool { Self.catchesFish(seed) }
-
   private func drawBucket(_ x: Int, _ feet: Int, stamp: Stamp, pixel: Plot) {
+    let age = routeAge
     if tipped && (23..<31.5).contains(age) {
       stamp(["PTT", "P.B", "PTT"], x - 1, feet, true)
       let t = (age - 23) / 0.85
@@ -51,8 +128,8 @@ extension LakePose {
     } else {
       stamp(["PPP", "TTT", "BBB"], x, feet, true)
       pixel(x, feet - 3, 0x433833, 1)
-      if !tipped && (11.8..<31.5).contains(age) {
-        pixel(x + (sin(age * 8) > 0 ? 1 : 0), feet - 3, 0xb9f9e9, 1)
+      if !tipped && age < 31.5 && FishingTrip(seed: seed).hasFish(at: self.age - 6.7) {
+        pixel(x + (sin(self.age * 8) > 0 ? 1 : 0), feet - 3, 0xb9f9e9, 1)
       }
     }
   }
@@ -80,28 +157,36 @@ extension LakePose {
     }
   }
 
-  // Time starts when the fisher sits. Both fishing spots use this same cast.
-  func cast(x: Int, hand: Int, water: Int, time: Double, pixel: Plot) {
-    let cast = ease(0, 0.8, time) * ease(7.4, 6.7, time)
-    let tug = ease(3.9, 4.4, time) * ease(6.6, 5.5, time)
+  // The float stays in the water between bites. Only the opening and closing strokes
+  // follow the route clock, so a weather-driven return can reel in at any time.
+  func cast(x: Int, hand: Int, water: Int, start: Double, pixel: Plot) {
+    let time = age - start
+    let bite = earlyReturn ? nil : FishingTrip(seed: seed).bite(at: time)
+    let t = bite?.age ?? -1
+    let landed = bite?.landed == true
+    let cast = ease(0, 0.8, doorTime - start)
+    let tug = ease(0.25, 0.8, t) * ease(2.95, 1.85, t)
     let tipX = x - 2 - Int(7 * cast - 4 * tug)
     let tipY = hand - 8 + Int(5 * cast - 4 * tug)
     let bobX = tipX - Int(6 * cast * (1 - tug))
-    let pull = caught ? tug : 0
-    let dip = (3.65..<4.05).contains(time) ? 2 : 0
-    let bobY = Int(mix(Double(tipY + 4), Double(water + dip), cast * (1 - pull)).rounded())
+    let pull = landed ? tug : 0
+    let dip = (0..<0.4).contains(t)
+    let drift = sin(time * 1.7) + 0.6 * sin(time * 2.3)
+    let surface = water + (dip ? 2 : Int(drift))
+    let bobY = tipY + 4 + Int((Double(surface - tipY - 4) * cast * (1 - pull)).rounded())
     stroke(x - 1, hand, tipX, tipY, 0x402e31, 1, pixel)
     stroke(tipX, tipY, bobX, bobY, 0xe7edde, 0.45, pixel)
     ring(x: x - 15, y: water, time: time - 0.8, size: 4, pixel: pixel)
-    ring(x: x - 15, y: water, time: time - 3.65, size: 6, pixel: pixel)
-    if dip == 0 {
+    ring(x: x - 15, y: water, time: t, size: 6, pixel: pixel)
+    if landed { ring(x: x - 15, y: water, time: t - 2.85, size: 4, pixel: pixel) }
+    if !dip {
       pixel(bobX, bobY - 1, 0xff5530, 1)
       pixel(bobX, bobY, 0xffedc3, 1)
     }
-    if caught && (4.1..<5.55).contains(time) {
+    if landed && (0.45..<1.9).contains(t) {
       pixel(bobX, bobY + 1, 0x193449, 1)
       pixel(bobX, bobY + 2, 0x8be4dd, 1)
-      pixel(bobX + (sin(time * 21) > 0 ? 1 : -1), bobY + 3, 0x233349, 1)
+      pixel(bobX + (sin(t * 21) > 0 ? 1 : -1), bobY + 3, 0x233349, 1)
     }
   }
 
@@ -137,10 +222,13 @@ extension LakePose {
         || action == .iceFishing || action == .watering || action == .feeder
     else { return }
     let shore = grid.shore
+    let age = routeAge
     let door = doorTime
     let returning: Bool
     switch action {
     case .pierFishing where bucket: returning = (10.5..<22).contains(age) || age >= 31.5
+    case .pierFishing: returning = age > 14.3
+    case .rowing: returning = age > 22
     case .fox: returning = age >= 14.5
     case .deer: returning = age >= 8
     case .feeder: returning = age >= 5
@@ -229,8 +317,10 @@ extension LakePose {
       drawBucket(x + 2, feet - 1, stamp: stamp, pixel: pixel)
     }
     if action == .pierFishing && door >= arrival && age < 21 {
-      stamp([".CR.", "RR#.", ".SJ.", "SJV.", "###.", "#..#"], x, feet, true)
-      cast(x: x, hand: feet - 2, water: shore + 11, time: age - arrival, pixel: pixel)
+      let lean = (FishingTrip(seed: seed).bite(at: self.age - arrival)?.age ?? 3) < 0.8
+      stamp(lean ? ["CR..", "RR#.", "SJ..", "SJV.", "###.", "#..#"]
+                 : [".CR.", "RR#.", ".SJ.", "SJV.", "###.", "#..#"], x, feet, true)
+      cast(x: x, hand: feet - 2, water: shore + 11, start: arrival, pixel: pixel)
       return
     }
     let tying = action == .rowing && (30.6..<31.15).contains(age)

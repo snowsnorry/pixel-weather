@@ -165,12 +165,12 @@ enum LakeAction: String, CaseIterable {
     case .flock: [5, 10, 15]
     case .window: [0.4, 1.6, 3, 4.2]
     case .perch: [2, 4, 6, 7.6, 10.4]
-    case .pierFishing: [0.6, 4, 8, 10.8, 12, 16, 20]
+    case .pierFishing: [0.6, 4, 8]
     case .wood: [2, 4.4, 6, 8.5, 10.5]
-    case .rowing: [3, 5.5, 6.1, 10, 14.4, 17.9, 19, 25, 27.5, 29.8, 31, 31.7, 32.3, 34]
+    case .rowing: [3, 5.5, 6.1, 10, 14.4]
     case .ducks: [4, 15.8, 28, 32, 33.5, 34, 36, 39, 50, 61.8, 69, 78, 84]
     case .frog: [1.2, 2.8, 3.35, 4.1, 5.2, 6.5, 7.4]
-    case .iceFishing: [2, 5, 7.6, 9.2, 12, 14.5, 17.5, 19.5, 20.1, 21]
+    case .iceFishing: [2, 5, 7.6, 9.2]
     case .snowSlide: [0.6, 1.45, 1.7, 2.1, 3.2]
     case .fox: [2, 4.5, 6, 8, 10.2, 12.5, 14.6, 16]
     case .deer: [2, 4.5, 6.4, 7.6, 8.5, 10]
@@ -202,12 +202,12 @@ enum LakeAction: String, CaseIterable {
     case .flock: Flock.duration(seed: seed)
     case .window: 5
     case .perch: 13
-    case .pierFishing: LakePose.leavesBucket(seed) ? 39 : 21
+    case .pierFishing: (LakePose.leavesBucket(seed) ? 39 : 21) + FishingTrip(seed: seed).extra
     case .wood: 14
-    case .rowing: 36
+    case .rowing: 36 + FishingTrip(seed: seed).extra
     case .ducks: 87
     case .frog: 9
-    case .iceFishing: 23
+    case .iceFishing: 23 + FishingTrip(seed: seed).extra
     case .snowSlide: 5
     case .fox: 18
     case .deer: 12
@@ -287,7 +287,8 @@ struct LakePose: Equatable {
   // Check both start orders. Reserve the cat and sparrow before the boat returns.
   fileprivate func allowsDetail(_ event: LakeActivity) -> Bool {
     guard let action else { return true }
-    let end = age + event.action.duration(seed: event.seed) - event.age
+    let end = routeTime(age + event.action.duration(seed: event.seed) - event.age)
+    let age = routeAge
     switch event.action {
     case .cat:
       switch action {
@@ -373,7 +374,7 @@ struct LakePose: Equatable {
     case .nightWatch: 0.82 * ease(0, 1.5, age) * ease(6, 4.3, age)
     case .deer: ease(5.7, 6.1, age) * ease(11, 9, age)
     case .fox: ease(10, 11, age) * ease(18, 16, age)
-    case .rowing where earlyReturn: ease(30.8, 33, age) * ease(36, 35, age)
+    case .rowing where earlyReturn: ease(30.8, 33, routeAge) * ease(36, 35, routeAge)
     case .thunder: alarm.map { ease(0.3, 0.6, $0) * ease(2.4, 1.9, $0) } ?? 0
     case .chores: ease(0, 0.7, age) * ease(12, 10, age)
     case .lantern: ease(7, 9, age) * ease(15, 13, age)
@@ -404,13 +405,14 @@ struct LakePose: Equatable {
     case .osprey where !dives: return "Osprey glides past"
     case .fox where age > 11: return plan.frozen ? "Inspect the tracks" : "Look along the bank"
     case .deer where fisherOutside: return "Pause at the door"
-    case .iceFishing where slip && age > 19: return "Slippery bank"
+    case .iceFishing where slip && routeAge > 19: return "Slippery bank"
     case .thunder: return alarm == nil ? "Storm over the lake" : "Thunder → birds lift"
     case .feeder:
       return age < 5 ? "Fill the tray" : age < 9 ? "Sparrows arrive" : "Seeds on the snow"
     case .iceFishing:
-      return doorTime < 7.6
-        ? "Walk on ice" : age < 12 ? "Watch the line" : caught ? "Winter catch" : "Empty hook"
+      if doorTime < 7.6 { return "Walk on ice" }
+      if doorTime < Self.drillingTime { return age < 10 ? "Open the hole" : "Pack up" }
+      return lineStatus(since: Self.drillingTime)
     case .ducks where guarding: return "Mother spreads wings"
     case .ducks where !plan.season.brood: return "Mallard pair"
     case .ducks: return lag > 3 ? "Waiting for duckling" : "Family swims on"
@@ -501,8 +503,9 @@ final class LakeSession {
       if !LakeAction.rowing.available(plan, frame), !trip.earlyReturn {
         trip.earlyReturn = true
         // At the fishing spot leave time to reel in before taking up the oar.
-        trip.age = max(trip.age, 21, 36 - trip.age)
-        trip.remaining = 36 - trip.age
+        let duration = LakeAction.rowing.duration(seed: trip.seed)
+        trip.age = max(trip.age, duration - 15, duration - trip.age)
+        trip.remaining = duration - trip.age
         if let detail = trip.detail, !trip.allowsDetail(detail) { trip.detail = nil }
       }
       pose = trip

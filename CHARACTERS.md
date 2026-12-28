@@ -115,7 +115,7 @@ The person glimpsed through the window, the figure on the path and the rower are
 4. **Do chores.** Fetch or split wood, bring it inside, scatter crumbs, fill a feeder, check a line, bail water, secure the boat or put loose items away before rain. In snow, clear a path or build a small snowman.
 5. **Meet the cat.** Pause, bend, scratch behind the ears, offer food, open the door or walk on. An empty bucket can prompt a brief inspection and a disappointed departure.
 6. **Prepare and depart.** Choose the jetty, a boat trip or staying home. Take a rod, approach the berth, optionally pull the hull close by a line, board, settle, untie and row to a permitted spot. Oars leave a wake. Stop and drift.
-7. **Fish.** Sit, cast, wait, adjust the rod, notice a splash, watch the float, strike, land a fish or lose it. Recast, change spots after poor bites or pack up. A rare large tug can rock the boat without capsizing it.
+7. **Fish.** Settle in for a minute or two at the jetty, on the boat or at the ice hole. Wait for the first bite, adjust the rod, watch the float or line, strike, land a fish or lose it. Allow a mix of short and long pauses between bites. Recast, change spots after poor bites or pack up. A rare large tug can rock the boat without capsizing it.
 8. **Return.** Reel in, row back, slow, dock, tie up, step onto the boards, take or briefly leave the bucket, meet the cat and go inside. Increasing wind or rain can cut the trip short.
 9. **Winter outing.** Collect a box, follow the snow path to a designated ice spot, open a hole, sit, fish, pack up and walk back. The cat can observe from the bank or inspect a catch at the edge.
 

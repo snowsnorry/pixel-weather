@@ -12,7 +12,7 @@ This is a plan for incremental changes to the existing renderer. The product dec
 - `LakeSession` belongs to the current dashboard across layout changes. When conditions permit, it starts an opening action after 1.6–3 seconds. Each automatic start schedules the next decision 7–13 seconds later. If nothing fits, retry after three seconds. A recent splash quiets its own patch for 15 seconds. Meteors wait at least 45 seconds after the last trail fades. Rare visitors share a 65-second break after departure. Seeking discards the visit. There is no background job or saved session.
 - `LakePose` resolves a small set of possible responses from the encounter seed and elapsed time. [ShoreActors.swift](PixelWeather/Engine/ShoreActors.swift) draws the far-bank meeting, missed pounce and dragonfly. [Heron.swift](PixelWeather/Engine/Heron.swift) anchors the bird, the local fish landing and the frog’s escape to the same foreground waterline. Only a separate far-bank rise can prompt the fisher to move. The cabin suppresses its window silhouette while the fisher is outside.
 - [Encounters.swift](PixelWeather/Engine/Encounters.swift) shares one cat location between the sill, indoors and the path. Dawn, dusk, warm nights and a clearing shower each have their own route. The previous hourly sample can supply evidence of rain during the next half hour. A live transition can also leave six seconds of wet eaves. Debug supplies this cue when rehearsing **After rain**.
-- [Fisher.swift](PixelWeather/Engine/Fisher.swift) shares the walk, threshold, rod and float between chores and fishing. [BoatTrip.swift](PixelWeather/Engine/BoatTrip.swift) samples two half-hour windows beginning between 07:00 and 08:00 and between 16:00 and 17:00 local time. Each gives a direct entry point into a 36-second trip. The scheduler can also start a trip during an eligible visit.
+- [Fisher.swift](PixelWeather/Engine/Fisher.swift) shares the walk, threshold, rod and float between chores and fishing. [BoatTrip.swift](PixelWeather/Engine/BoatTrip.swift) samples two half-hour windows beginning between 07:00 and 08:00 and between 16:00 and 17:00 local time. The first and last eighths of each window map to the outbound and return journeys. The middle maps to fishing, keeping the hull in the same position in a widget and a live scene even when their catch timings differ. The scheduler can also start a trip during an eligible visit.
 - The next forecast sample can suppress departure or prompt an early turn. Mirroring the trip age preserves the hull's position on the way home. If the line is already out, the fisher reels in first. The hurried return displaces a pair of ducks and skips the food offer. Ice cancels the trip. The same cached hull anchors the rower, oar, reflection, wake and rain exclusions. The original, unoccupied hull remains available to the isolated landscape reference tests.
 - [WaterEdge.swift](PixelWeather/Engine/WaterEdge.swift) draws the mallards and the frog. The family takes 87 seconds to cross, including six seconds waiting near the jetty. In Automatic, the swim shares observation time with the rest of the lake. Exclude another crossing, the boat trip and the osprey during the swim. When the family will warn the cat, choose a scenario that leaves the cat free from 30.6 to 36.8 seconds. The route passes behind the heron on short grids. Short alarm reactions use a pair surfacing and diving locally. [WinterLife.swift](PixelWeather/Engine/WinterLife.swift) stores one expiring trail or snow mound. New snow speeds its disappearance. Eave drips can continue for six observation seconds after rain stops.
 - [Visitors.swift](PixelWeather/Engine/Visitors.swift) provides four rare visitors. After a visit the group rests for 65 seconds. [Seasons.swift](PixelWeather/Engine/Seasons.swift) uses the local calendar month with a six-month shift south of the equator. Weather and daylight still gate each activity.
@@ -87,6 +87,12 @@ Keep observation time independent of the existing weather motion reset at time z
 ## Scheduling actions and reactions
 
 A scenario has a participant, eligible places, entry conditions, a few poses with durations, allowed next steps, interruption rules and an exit. Refer to the [finite actions](CHARACTERS.md#allowed-scenarios) and [twenty chains](CHARACTERS.md#twenty-possible-chains). Implement short, named choices rather than a score for every possible desire. Familiarity, fear, curiosity, hunger, tiredness, warmth, mood and territory can usually be represented by one current activity, one preference or a recent outcome.
+
+### Fishing pace
+
+The boat, jetty and ice routes use the same three bite opportunities. The first comes 15–28 seconds after casting or opening the hole. A 12–22 second gap and a 28–48 second gap follow in either order. Each bite can land a fish or lose it. The fisher waits a few seconds after the last bite before packing up. An uninterrupted session at the fishing spot takes about 64–115 seconds, excluding travel and any later bucket retrieval.
+
+The visit seed fixes these times and outcomes. `age` advances through the entire session. `routeAge` holds the travel poses during the extra wait, so walking, rowing, the bucket, the returning sparrow and the cat keep their normal pace. The sky and nearby wildlife continue on their own schedules. An approaching shower can still end a boat trip early.
 
 ### Sharing the scene
 
@@ -176,8 +182,8 @@ Choose the named scenario and tap **Set matching weather and time**. The first f
 |---|---|---|---|
 | 01 | Favorites | Sparrow & cat | The bird is clear by 7.45 s. A paw splashes, fish flee and the cat washes |
 | 02 | Favorites | Fish & heron | Watch the left reeds at 1.85 s and the strike at 2.5 s. Seed 53 gives a distant splash and a change of fishing spot instead |
-| 03 | Favorites | Boat trip | Watch the sparrow rise, the fisher tie up and the cat receive a fish at 32.3 s |
-| 04 | Cabin and jetty | Jetty fishing | A fish tumbles from the bucket at 23.45 s. Rings spread at 24.2 s. The fisher comes back |
+| 03 | Favorites | Boat trip | Watch the float at 30, 42 and 88 s. The sparrow lifts off on the return trip. The cat receives a fish at 110.3 s |
+| 04 | Cabin and jetty | Jetty fishing | Bites occur at 22.7, 34.7 and 80.7 s. A fish tumbles from the bucket at 101.45 s. Rings spread at 102.2 s. The fisher comes back |
 | 05 | Cabin and jetty | Whose jetty? | Follow the flight from the left reeds to the jetty. At 7.6 s the heron gives way. Seed 22 makes the cat retreat |
 | 06 | Water and reeds | Mallard family | At 33.5 s the adult flaps. The cat retreats and the last duckling catches up by 39 s. Watch the family pass behind the heron at 61.8 s |
 | 07 | Water and reeds | Frog in the reeds | A dragonfly hovers over a pad. The frog jumps, resurfaces near the left reeds and dives again as the heron approaches. Watch the fry at 7.4 s |
@@ -191,7 +197,7 @@ Choose the named scenario and tap **Set matching weather and time**. The first f
 | 15 | Seasonal scenes | Snow from the roof | The bird lifts off before the slide. The cat jumps clear at 2.1 s. A mound remains |
 | 16 | Rare visitors | Fox at the bank | Watch the windows dim, the fox retreat and the fisher inspect the prints at 14.6 s |
 | 17 | Rare visitors | Osprey dive | A flock splits as the osprey banks. The sparrow hides, the ducks close ranks and fish scatter at impact |
-| 18 | Seasonal scenes | Ice fishing | The fisher sits by the hole at 9.2 s. The cat can slip at 20.1 s unless it stays inside in severe cold. The hole remains visible throughout the walk home and for five more seconds, then fades over ten seconds independently of the tracks and the next action |
+| 18 | Seasonal scenes | Ice fishing | The fisher sits by the hole at 9.2 s. Bites occur at 24.6, 36.6 and 82.6 s. The cat can slip at 98.1 s unless it stays inside in severe cold. The hole remains visible throughout the walk home and for five more seconds, then fades over ten seconds independently of the tracks and the next action |
 | 19 | Seasonal scenes | Fill the feeder | At 11 s one bird remains on the tray and the other is on the snow. Look at the right window |
 | 20 | Rare visitors | Deer in the mist | The deer drinks, looks towards the light and pauses with the fisher at the threshold at 7.6 s |
 

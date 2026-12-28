@@ -13,7 +13,7 @@ extension LakePose {
     case .window where !plan.sill:
       return (0.65..<4.35).contains(age) ? .sill : .inside
     case .rowing where earlyReturn && home == nil:
-      if (26..<32).contains(age) { return .path(208) }
+      if (26..<32).contains(routeAge) { return .path(208) }
     case .lantern:
       if age >= 9.5 && (age < 12 || home == nil) { return .sill }
       if (9..<9.5).contains(age) || (12..<12.5).contains(age) { return .inside }
@@ -67,7 +67,7 @@ extension LakePose {
   }
 
   func recoil(_ start: Double, from: Int, to: Int) -> CatStep {
-    let t = sat((age - start) / 0.6)
+    let t = sat((routeAge - start) / 0.6)
     return (
       between(start, start + 0.6, from, to), Int((12 * t * (1 - t)).rounded()), to > from, .leap
     )
@@ -80,6 +80,7 @@ extension LakePose {
   }
 
   func cabinEncounter(shore: Int, stamp: Stamp, pixel: Plot) {
+    let age = routeAge
     switch action {
     case .rowing where !earlyReturn && (24..<32).contains(age):
       let fly = ease(26.5, 28.6, age)

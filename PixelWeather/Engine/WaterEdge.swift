@@ -64,7 +64,8 @@ extension LakePose {
     let time, duration: Double
     let right: Bool
     switch action {
-    case .rowing where earlyReturn && (21..<29).contains(age):
+    case .rowing where earlyReturn && (21..<29).contains(routeAge):
+      let age = routeAge
       time = age - 21
       duration = 8
       center = between(21, 24, 192, 185) + between(24, 29, 0, 15)

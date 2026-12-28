@@ -59,6 +59,7 @@ extension LakePose {
       if age < 3.6 { return (retreat, 0, direction < 0, .crouch) }
       return (between(3.6, 4.7, retreat, home), 0, direction < 0, step)
     }
+    let age = routeAge
     guard action == .iceFishing && (3..<22.7).contains(age) else { return nil }
     if age < 6 { return (between(3, 6, home, 181), 0, false, step) }
     if age < 18 { return (181, 0, false, .sit) }
@@ -70,7 +71,7 @@ extension LakePose {
   }
 
   func drawWinter(grid: SceneGrid, stamp: Stamp, pixel: Plot) {
-    if slip && (19.4..<20.3).contains(age) {
+    if slip && (19.4..<20.3).contains(routeAge) {
       for dx in [-1, 1] { pixel(173 + dx, grid.shore, 0xf5ffff, 1) }
     }
     if action == .snowSlide {
@@ -95,25 +96,28 @@ extension LakePose {
       walkFisher(x, feet: feet, right: age > 11.5, walking: true, stamp: stamp)
       pixel(x, feet - 3, 0x972934, 1)
       stamp(["BBB", "BSS"], x + (age > 11.5 ? 2 : -2), feet - 1, true)
-      if age > 15.4 && caught { stamp(["PG#"], x - 3, feet - 2, true) }
+      if routeAge > 15.4 && caught { stamp(["PG#"], x - 3, feet - 2, true) }
       return
     }
 
     stamp(["BBBB", "SBB#"], x, feet, true)
-    let tug = caught && (12..<13.8).contains(age)
+    let bite = FishingTrip(seed: seed).bite(at: age - Self.drillingTime)
+    let t = bite?.age ?? -1
+    let tug = (0.1..<1.9).contains(t)
     stamp(
       tug ? ["..CR", ".RR#", "SJJV", ".JV.", "###."] : [".CR.", "RR#.", ".SJ.", "SJV.", "###."], x,
       feet - 2, true)
     let hole = Self.holeX
-    let pull = ease(11.9, 12.5, age) * ease(14.5, 13.5, age)
+    let pull = ease(0.1, 0.75, t) * ease(2.85, 1.8, t)
     let lift = Int(4 * pull)
+    let jig = t < 0 && sin(age * 1.3) + sin(age * 0.7) > 1.65 ? -1 : 0
     if doorTime > Self.drillingTime {
-      stroke(hole, feet - 3 - lift, hole, feet - lift, 0xfff0d7, 0.9, pixel)
-      if caught && pull > 0.55 {
+      stroke(hole, feet - 3 - lift + jig, hole, feet - lift, 0xfff0d7, 0.9, pixel)
+      if bite?.landed == true && pull > 0.55 {
         stamp(["G#", "P.", ".G"], hole, feet + 1 - lift, true)
       }
     }
-    let tap = doorTime < Self.drillingTime ? Int(2 * sin(age * 17)) : 0
+    let tap = doorTime < Self.drillingTime ? Int(2 * sin(age * 17)) : jig
     stroke(x - 1, feet - 3, hole, feet - 3 - lift + tap, 0x553532, 1, pixel)
   }
 }

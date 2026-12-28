@@ -25,10 +25,11 @@ extension LakePose {
   }
 
   func between(_ start: Double, _ end: Double, _ from: Int, _ to: Int) -> Int {
-    Int(mix(Double(from), Double(to), sat((age - start) / (end - start))).rounded())
+    Int(mix(Double(from), Double(to), sat((routeAge - start) / (end - start))).rounded())
   }
 
   private func cat(at home: Int) -> (x: Int, lift: Int, right: Bool, pose: CatPose) {
+    let age = routeAge
     let step: CatPose
     switch Int(age * 9) % 4 {
     case 0: step = .walk
@@ -109,7 +110,10 @@ extension LakePose {
     }
     if action == .pierFishing && (4..<18).contains(age) {
       if age < 7 { return (between(4, 7, home, 172), 0, false, step) }
-      if age < 15 { return (172, 0, false, age > 11 ? .crouch : .sit) }
+      if age < 15 {
+        let bite = FishingTrip(seed: seed).bite(at: self.age - 6.7)
+        return (172, 0, false, bite != nil ? .crouch : .sit)
+      }
       return (between(15, 18, 172, home), 0, true, step)
     }
     if action == .cat {
