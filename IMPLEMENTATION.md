@@ -106,7 +106,7 @@ One observation delta advances all occupied places. Only the main action can sen
 
 | Place | Events | Conflicts |
 |---|---|---|
-| Sky | Flock, migration or meteor | One flight at a time. An osprey brings its own birds |
+| Sky | Flock, migration, meteor or witch | One flight at a time. An osprey brings its own birds |
 | Lake crossing | Near pair, brood or mid-lake flock | Exclude boat trips. Only the mid-lake flock can share the lake with an osprey. Reserve the cat for a brood encounter |
 | Small action | Stretch, roof visit, frog, local fish, dragonfly or night ripples | Check the active scene in either start order. During fishing keep jumping fish by the near reeds. Reserve the cat for the bucket or the returning boat and the sparrow for the landing |
 
@@ -199,6 +199,8 @@ The seed determines the count and timing of short movements. `Gestures` spreads 
 ### Reproducing interactions
 
 Choose the named scenario and tap **Set matching weather and time**. The first four favorites are at the top level. These checkpoints use the initial seed 21. Times are observation seconds in the Inspector.
+
+**Sky and roof → Witch on a broom** shows a 15-second level crossing on the same 552-column grid as the cat and fisher. Pause and tap **Next** four times with seed **21** to see the rider centered on the moon at 8.5 seconds. The moon-facing edge catches light until it crosses the illuminated part of the disk. In Automatic, the witch visits more often at full moon and most often on the local night of April 30 into May 1. On that night a single pixel of fire and a wisp of smoke appear near the summit in the absence of rain and thunderstorms.
 
 In **Water and reeds → Mallard flock**, seed **21** shows three adults flying in, landing from 4 seconds and taking off again. Seed **35** shows a pair paddling in and out. Under **Rare visitors → Osprey dive**, the rehearsal starts with adults already afloat so you can inspect their response.
 

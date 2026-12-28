@@ -177,7 +177,7 @@ extension LakeAction {
     case .jetty, .greeting, .fish, .rowing: .common
     case .curtains, .hearth, .nightWatch, .lantern, .glow, .chores, .bath, .cat, .window, .wood, .perch, .pierFishing: .cabin
     case .ducks, .mallards, .frog, .dragonfly, .ripples: .water
-    case .roof, .flock, .thunder, .meteor: .sky
+    case .roof, .flock, .thunder, .meteor, .witch: .sky
     case .deer, .fox, .owl, .osprey: .guests
     case .feeder, .watering, .nest, .migration, .snowSlide, .iceFishing: .seasons
     }
@@ -201,7 +201,7 @@ extension LakeAction {
     case .iceFishing, .snowSlide:
       scene = DebugScene.Preset.ice.scene
       scene.conditions.temperature = -2
-    case .owl, .meteor, .nightWatch, .ripples: scene = DebugScene.Preset.moon.scene
+    case .owl, .meteor, .witch, .nightWatch, .ripples: scene = DebugScene.Preset.moon.scene
     case .wood: scene.conditions.temperature = 7
     case .deer: scene.hour = 7
     case .nest: scene.season = .spring

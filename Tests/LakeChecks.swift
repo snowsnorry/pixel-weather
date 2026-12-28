@@ -126,6 +126,7 @@ func checkLakeLife() {
   let tucked = LakePlan(rainy)
   precondition(tucked.sill && tucked.catX == nil && LakeAction.window.available(tucked, rainy))
   checkCatDrawing(noon, rainy, day.frame(at: 20))
+  checkWitchDrawing()
 
   precondition(Set(pecks.map { $0.pecks.count }) == Set(0...2))
   precondition(Set(pecks.map { $0.washing.count }) == Set(0...3))
@@ -365,7 +366,7 @@ func checkLakeLife() {
         if live.action == .iceFishing && live.events.count > 1 { fishingOverlap = true }
         if source.moment.night {
           precondition(live.events.allSatisfy {
-            [.nightWatch, .hearth, .window, .meteor, .owl, .fox].contains($0.action)
+            [.nightWatch, .hearth, .window, .meteor, .witch, .owl, .fox].contains($0.action)
           })
         }
       }
@@ -773,6 +774,133 @@ func checkLakeLife() {
   }
   print(
     "Verified lake clocks, pacing, pause, replay, weather gates, encounters, fisher and cat silhouettes")
+}
+
+private func checkWitchDrawing() {
+  let night = DebugScene.Preset.moon.scene.makeDay().frame(at: 0)
+  let plan = LakePlan(night)
+  precondition(LakeAction.witch.available(plan, night))
+  var hidden = night
+  hidden.phase = 0
+  precondition(!LakeAction.witch.available(plan, hidden))
+  hidden = night
+  hidden.moment.moon = nil
+  precondition(!LakeAction.witch.available(plan, hidden))
+  hidden = night
+  hidden.weather = Blend(cloud: 1)
+  precondition(!LakeAction.witch.available(plan, hidden))
+  hidden = night
+  hidden.moment.night = false
+  precondition(!LakeAction.witch.available(plan, hidden))
+
+  let landscape = Landscape()
+  let moon = landscape.moonDisk(for: night)
+  let center = Int(4 * moon.x) + 2
+  let height = Int(4 * moon.y) + 2
+  let rehearsal = LakePose(plan: plan, action: .witch, seed: 21)
+  var handle = [Int]()
+  WitchSprite.fly(age: rehearsal.stops[3], seed: 21, frame: night, landscape: landscape) {
+    x, y, _, alpha in
+    if y == height + 3 && alpha == 1 { handle.append(x) }
+  }
+  precondition(handle.sorted() == Array((center - 16)...(center + 16)))
+  func pixels(_ x: Int, right: Bool = true, frame: Frame = night) -> [Int: Int] {
+    var result = [Int: Int]()
+    WitchSprite.draw(x: x, y: height, right: right, moon: moon, phase: MoonPhase(frame)) {
+      px, py, color, alpha in
+      precondition(alpha > 0 && alpha <= 1)
+      let column = 16 + (right ? px - x : x - px)
+      result[(py - height + 11) * 33 + column] = color
+    }
+    return result
+  }
+  let before = pixels(center - 60), after = pixels(center + 59)
+  let disk = pixels(center), rim = pixels(center - 28)
+  precondition(before == pixels(center + 59, right: false) && before != after)
+  precondition(before.keys == rim.keys && rim.keys == disk.keys)
+  precondition(Set(disk.values) == [0x080e21])
+  precondition(rim[14 * 33 + 32] == 0x080e21 && rim[14 * 33] != 0x080e21)
+  var quarter = night
+  quarter.phase = 2
+  let half = pixels(center, frame: quarter)
+  precondition(half[14 * 33 + 32] == 0x080e21 && half[14 * 33] != 0x080e21)
+  for seed in 1...4 {
+    var crossed = false
+    for tick in 0...Int(WitchSprite.duration * 30) {
+      let age = Double(tick) / 30
+      WitchSprite.fly(age: age, seed: seed, frame: night, landscape: landscape) { x, y, color, _ in
+        precondition((0..<552).contains(x) && y < 2 * landscape.skyline(at: x / 2))
+        precondition(abs(y - height) <= 11 && age > 0 && age < WitchSprite.duration)
+        if x == center && y == height + 3 && color == 0x080e21 { crossed = true }
+      }
+    }
+    precondition(crossed)
+  }
+
+  var spring = DebugScene()
+  spring.date = DebugScene.calendar.date(from: DateComponents(year: 2026, month: 4, day: 30))!
+  let day = spring.makeDay()
+  func fire(_ frame: Frame) -> Int {
+    var count = 0
+    landscape.summitFire(frame: frame, motion: SceneMotion()) { x, y, _, alpha in
+      if count == 0 {
+        precondition(y == landscape.skyline(at: x) - 1 && alpha > 0.8)
+      } else {
+        precondition(alpha < 0.25)
+      }
+      count += 1
+    }
+    return count
+  }
+  precondition(fire(day.frame(at: 0)) == 0 && fire(day.frame(at: 15)) == 0)
+  precondition(fire(day.frame(at: 23)) == 9 && fire(day.frame(at: 24)) == 9)
+  for wind in [-6.0, 0, 6] {
+    var frame = day.frame(at: 23)
+    frame.wind = wind
+    var motion = SceneMotion()
+    for tick in 0...120 {
+      motion.advance(to: Double(tick) / 15, frame: frame)
+      var column = [Int]()
+      landscape.summitFire(frame: frame, motion: motion) { x, _, _, alpha in
+        if !column.isEmpty { precondition(alpha < 0.25) }
+        column.append(x)
+      }
+      precondition(column.count == 9 && column[0] == column[1])
+      let offsets = column.map { $0 - column[0] }
+      if wind == 0 {
+        precondition(offsets.allSatisfy { abs($0) <= 1 })
+      } else {
+        precondition(offsets.allSatisfy { Double($0) * motion.smokeLean >= 0 })
+        precondition(Double(offsets[8]) * wind > 0)
+      }
+    }
+  }
+  // Hold the moon position and weather fixed across identical visit seeds.
+  func openings(_ frame: Frame) -> Int {
+    let session = LakeSession()
+    var count = 0
+    for seed in 1...1500 {
+      var controls = LakeControls(seed: seed, speed: 0)
+      _ = session.sample(frame: frame, time: 100, debug: controls)
+      controls.skips += 1
+      let first = session.sample(frame: frame, time: 100, debug: controls)
+      if first.sky?.action == .witch { count += 1 }
+    }
+    return count
+  }
+  var special = night
+  special.lakeTime = day.frame(at: 23).lakeTime
+  let ordinary = openings(quarter), full = openings(night), festival = openings(special)
+  precondition(ordinary > 0 && ordinary < full && full < festival)
+  print("Witch openings in 1500 visits: quarter \(ordinary), full \(full), Walpurgis \(festival)")
+
+  var wet = day.frame(at: 23)
+  wet.weather = Blend(rain: 1)
+  precondition(fire(wet) == 0)
+  wet.weather = Blend(storm: 1)
+  precondition(fire(wet) == 0)
+  wet.weather = Blend(clear: 1, drops: 0.1)
+  precondition(fire(wet) == 0 && fire(night) == 0)
 }
 
 private func checkFisherDrawing(_ day: Frame, _ winter: Frame) {

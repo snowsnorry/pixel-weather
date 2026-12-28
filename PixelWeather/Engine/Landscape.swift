@@ -126,8 +126,12 @@ struct Landscape {
     return body
   }
 
+  func moonDisk(for frame: Frame, skyOnly: Bool = false) -> SkyDisk {
+    disk(frame.phase == 0 ? nil : frame.moment.moon, moon: true, skyOnly: skyOnly)
+  }
+
   func starField(for frame: Frame, skyOnly: Bool = false) -> StarField? {
-    let moon = disk(frame.phase == 0 ? nil : frame.moment.moon, moon: true, skyOnly: skyOnly)
+    let moon = moonDisk(for: frame, skyOnly: skyOnly)
     return StarField(grid: grid, frame: frame, moon: moon, skyOnly: skyOnly)
   }
 
@@ -147,7 +151,7 @@ struct Landscape {
     let w = f.weather
     let ice = f.frozen
     let sun = disk(f.moment.solar, moon: false, skyOnly: skyOnly)
-    let moon = disk(f.phase == 0 ? nil : f.moment.moon, moon: true, skyOnly: skyOnly)
+    let moon = moonDisk(for: f, skyOnly: skyOnly)
     let night = nightLevel(h)
     let (rgb, l, alpenglow) = art.palette(moment: f.moment, weather: w, night: night, ice: ice)
     let sto = sat(1 - w.clear - w.fog)
@@ -295,9 +299,7 @@ struct Landscape {
     var snowGlints: SnowGlints?
     // Let the water sample the sky behind each disk. The light path below
     // already accounts for the visible part of the sun or moon.
-    let limbX = f.moment.brightLimb.map(cos) ?? (f.phase < 4 ? 1.0 : -1.0)
-    let limbY = f.moment.brightLimb.map(sin) ?? 0
-    let terminator = cos(Double(f.phase) * .pi / 4)
+    let phase = MoonPhase(f)
     var disks = [(index: Int, tone: Double)]()
     for (body, lunar) in [(moon, true), (sun, false)] where body.alpha * sky > 0 {
       let r = body.r
@@ -313,10 +315,7 @@ struct Landscape {
           var bright = 3.2
           var visible = 1.0
           if lunar {
-            let along = dx * limbX + dy * limbY
-            let across = dy * limbX - dx * limbY
-            let edge = terminator * sqrt(max(0, r * r - across * across))
-            visible = f.phase == 4 ? 1 : sat(0.5 + (along - edge) / 1.8)
+            visible = phase.light(dx: dx, dy: dy, radius: r)
             let crater =
               sq(dx + 2.2) + sq(dy + 1.8) < 5 || sq(dx - 0.2) + sq(dy + 3) < 2.2
               || sq(dx - 2.6) + sq(dy - 1.6) < 3 || sq(dx + 1.6) + sq(dy - 3.6) < 1

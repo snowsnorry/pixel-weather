@@ -178,16 +178,24 @@ struct Day {
     a.blend(1 - u, into: &weather)
     b.blend(u, into: &weather)
     let time = mix(a.time, b.time, p)
-    let offset = data.zone.secondsFromGMT(for: Date(timeIntervalSince1970: time))
+    let date = Date(timeIntervalSince1970: time)
+    let offset = data.zone.secondsFromGMT(for: date)
+    let calendar = data.calendar
+    let month = calendar.component(.month, from: date)
+    let hour = wrap((time + Double(offset)) / 3600, 24)
+    // The local night spans midnight. The scene's night flag supplies dusk and dawn.
+    let walpurgis = hour >= 12
+      ? month == 4 && calendar.component(.day, from: date) == 30
+      : month == 5 && calendar.component(.day, from: date) == 1
     return Frame(
       moment: sky.at(time), phase: sky.phase, weather: weather, frozen: frozen,
       temperature: mix(a.temperature, b.temperature, p),
-      localHour: wrap((time + Double(offset)) / 3600, 24),
+      localHour: hour,
       wind: mix(a.wind, b.wind, p), towardViewer: mix(a.towardViewer, b.towardViewer, p),
       lakeTime: LakeTime(
         place: data.place, instant: time, offset: offset,
         liveUntil: value == 0 && data.place != .debug ? samples.last?.time : nil,
-        month: data.calendar.component(.month, from: Date(timeIntervalSince1970: time))),
+        month: month, walpurgis: walpurgis),
       incomingWeather: b.time > time && (b.wet || b.speed >= 7),
       recentRain: (a.wet && a.kind != .snow) ||
         (i > 0 && p < 0.5 && samples[i-1].wet && samples[i-1].kind != .snow))

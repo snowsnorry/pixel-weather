@@ -7,9 +7,11 @@ struct LakeTime: Equatable {
   let instant: Double
   let offset: Int
   let liveUntil: Double?
+  let walpurgis: Bool
 
-  init(place: Place, instant: Double, offset: Int, liveUntil: Double?, month: Int) {
+  init(place: Place, instant: Double, offset: Int, liveUntil: Double?, month: Int, walpurgis: Bool) {
     season = LakeSeason(month: month, latitude: place.latitude)
+    self.walpurgis = walpurgis
     self.place =
       Int((place.latitude * 1000).rounded()) &* 360_001
       &+ Int((place.longitude * 1000).rounded())
@@ -93,13 +95,14 @@ enum LakeAction: String, CaseIterable {
   case chores = "First chores"
   case bath = "After rain"
   case meteor = "Meteor"
+  case witch = "Witch on a broom"
   case hearth = "Tend the hearth"
   case curtains = "Draw the curtains"
   case nightWatch = "Passing the window"
   case ripples = "Night ripples"
 
   var isCrossing: Bool { self == .ducks || self == .mallards }
-  var inSky: Bool { self == .flock || self == .migration || self == .meteor }
+  var inSky: Bool { self == .flock || self == .migration || self == .meteor || self == .witch }
   var visitor: Bool { self == .fox || self == .deer || self == .owl || self == .osprey }
 
   // The fish that sends the fisher to a new spot needs the main scene.
@@ -159,6 +162,9 @@ enum LakeAction: String, CaseIterable {
     case .chores: !plan.sheltered && (5...9).contains(frame.moment.scene)
     case .bath: plan.daylight && plan.catX != nil && !frame.frozen && frame.recentRain
     case .meteor: frame.moment.night && frame.weather.clear > 0.55
+    case .witch:
+      frame.moment.night && frame.phase != 0 && frame.weather.clear > 0.55
+        && frame.moment.moon.map { ($0.opacity ?? 1) > 0.5 } == true
     }
   }
 
@@ -203,6 +209,7 @@ enum LakeAction: String, CaseIterable {
     case .chores: 12
     case .bath: 10
     case .meteor: 1
+    case .witch: WitchSprite.duration
     case .hearth: 8
     case .curtains: 7
     case .nightWatch: 6
@@ -488,6 +495,7 @@ final class LakeSession {
   private var quietUntil = [Int: Double]()
   private var visitorAfter = 0.0
   private var meteorAfter = 0.0
+  private var witchAfter = 0.0
   private var nextStart = 0.0
   private var elapsed = 0.0
 
@@ -563,6 +571,7 @@ final class LakeSession {
       nextStart = 1.6 + 1.4 * hashCell(visit, 2)
       quietUntil.removeAll(keepingCapacity: true)
       meteorAfter = 0
+      witchAfter = 0
       visitorAfter = 0
       lastAction = nil
       if forced == nil, let trip = LakePose.outing(frame, plan: plan, now: now, seed: visit) {
@@ -600,6 +609,9 @@ final class LakeSession {
     }
     if current.sky?.advance(dt, plan: plan, frame: frame) == false {
       if current.sky?.action == .meteor { meteorAfter = elapsed + 45 }
+      if current.sky?.action == .witch {
+        witchAfter = elapsed + (frame.lakeTime?.walpurgis == true ? 30 : 120)
+      }
       current.sky = nil
     }
     if current.detail?.advance(dt, plan: plan, frame: frame) == false, let detail = current.detail {
@@ -668,6 +680,10 @@ final class LakeSession {
       func candidates(visitors: Bool) -> [LakeActivity] {
         LakeAction.allCases.compactMap { candidate in
           guard candidate.visitor == visitors, candidate.available(plan, frame) else { return nil }
+          if candidate == .witch {
+            let chance = frame.lakeTime?.walpurgis == true ? 1.0 : frame.phase == 4 ? 0.25 : 0.05
+            if elapsed < witchAfter || hashCell(roll, 232) >= chance { return nil }
+          }
           if candidate.isCrossing && candidate != crossing { return nil }
           // Try one alternate encounter before dropping a blocked jump. The same
           // seed drives the landing, the heron, the fisher and the quiet patch.
@@ -774,6 +790,8 @@ extension LakePose {
     case .thunder: return [0.85, 1.4, 1.85, 2.45, 3.25, 4.15]
     case .glow: return [1, 3, 5, 5.7, 6.3, 9.3]
     case .meteor: return [0.4, 0.7]
+    // The Moonlight rehearsal crosses the disk at 6.5 s or 8.5 s, depending on direction.
+    case .witch: return [3, 5, 6.5, 8.5, 10, 12]
     case .hearth: return [1, 2.6, 4, 6.5]
     case .curtains: return [1, 2.2, 4, 5.8]
     case .nightWatch: return [1, 2.4, 3.5, 5]

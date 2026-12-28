@@ -299,6 +299,13 @@ private final class Painter {
     func fine(_ x: Int, _ y: Int, _ hex: Int, _ opacity: Double) {
       square(x, y, cell / 2, hex, opacity)
     }
+    if let skyEvent, skyEvent.action == .witch {
+      WitchSprite.fly(
+        age: skyEvent.age, seed: skyEvent.seed, frame: frame, landscape: landscape, plot: fine)
+    }
+    landscape.summitFire(frame: frame, motion: motion) { x, y, ink, opacity in
+      square(x, y, cell, ink, opacity)
+    }
     // In a 276-column widget transition, composite each occupied square
     // once. Four separate quarter-opacity fills would leak the background.
     var samples = [Int: (r: Int, g: Int, b: Int, count: Int)]()
@@ -364,7 +371,7 @@ private final class Painter {
       }
       ctx.fill(Path(core), with: .color(Color(hex: 0xffed83).opacity(light)), style: style)
     }
-    if let skyEvent, skyEvent.action != .meteor,
+    if let skyEvent, skyEvent.action == .flock || skyEvent.action == .migration,
        let flock = Flock(age: skyEvent.age, frame: frame, seed: skyEvent.seed,
                          migration: skyEvent.action == .migration) {
       var path = Path()

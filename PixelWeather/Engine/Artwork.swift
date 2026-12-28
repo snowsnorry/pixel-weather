@@ -180,6 +180,27 @@ struct SkyDisk {
   }
 }
 
+/// The landscape and passing silhouettes share the same lunar terminator.
+struct MoonPhase {
+  private let full: Bool
+  private let limbX, limbY, terminator: Double
+
+  init(_ frame: Frame) {
+    full = frame.phase == 4
+    limbX = frame.moment.brightLimb.map(cos) ?? (frame.phase < 4 ? 1 : -1)
+    limbY = frame.moment.brightLimb.map(sin) ?? 0
+    terminator = cos(Double(frame.phase) * .pi / 4)
+  }
+
+  func light(dx: Double, dy: Double, radius: Double) -> Double {
+    if full { return 1 }
+    let along = dx * limbX + dy * limbY
+    let across = dy * limbX - dx * limbY
+    let edge = terminator * sqrt(max(0, radius * radius - across * across))
+    return sat(0.5 + (along - edge) / 1.8)
+  }
+}
+
 struct Frame: Equatable {
   var moment: Moment, phase: Int, weather: Blend, frozen: Bool
   var temperature = 0.0
