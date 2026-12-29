@@ -186,9 +186,9 @@ enum LakeAction: String, CaseIterable {
     case .roof: 15.2 + 1.6 * hashCell(seed, 93)
     case .flock: Flock.duration(seed: seed)
     case .window: 5 + 1.8 * hashCell(seed, 178)
-    case .perch: 13
+    case .perch: HeronTrip(seed: seed).duration
     case .pierFishing: (LakePose.leavesBucket(seed) ? 39 : 21) + FishingTrip(seed: seed).extra
-    case .wood: Woodcutting(seed: seed).home + 2
+    case .wood: Woodcutting(seed: seed).duration(heron: plan?.heron ?? true)
     case .rowing: 36 + FishingTrip(seed: seed).extra
     case .mallards: MallardFlock(seed: seed).duration
     case .ducks: (plan?.season.brood ?? true) && LakePose.waitsForYoung(seed) ? 87 : 81
@@ -354,12 +354,8 @@ struct LakePose: Equatable {
     guard let start = action?.jumpStart(seed), age >= start else { return nil }
     return age - start
   }
-  var catYields: Bool { hashCell(seed, 58) < 0.6 }
-  var perchProgress: Double {
-    guard action == .perch else { return 0 }
-    let leave = catYields ? 9.5 : 6.3
-    return ease(0.35, 3.35, age) * ease(leave + 3, leave, age)
-  }
+  var flushedHeron: Bool { action == .wood && plan.heron && Woodcutting(seed: seed).startlesBirds }
+  var heronTrip: HeronTrip { HeronTrip(seed: seed) }
   static func changesSpot(_ seed: Int) -> Bool {
     SceneEvent.landing(seed) >= 195 && hashCell(seed, 54) < 0.5 && hashCell(seed, 88) < 0.55
   }
@@ -465,8 +461,13 @@ struct LakePose: Equatable {
     case .frog: return frogTime < 3 ? "Frog watches" : frogTime < 4 ? "Leap into reeds" : "Eyes above water"
     case .rowing: return boatStatus
     case .pierFishing: return fishingStatus
-    case .wood: return age < 4 ? "Walk to woodpile" : doorTime >= 3.9 ? "Split logs" : "Bring wood home"
-    case .perch where age > 6: return catYields ? "Cat backs away" : "Heron gives way"
+    case .wood:
+      let logs = Woodcutting(seed: seed)
+      if flushedHeron && age >= logs.home {
+        return age < logs.heronLanding ? "Heron returns" : "Back in the shallows"
+      }
+      return age < 4 ? "Walk to woodpile" : doorTime >= 3.9 ? "Split logs" : "Bring wood home"
+    case .perch: return heronTrip.status(at: age)
     case .jetty where age >= 3:
       if !pounce { return "Landing → ignored" }
       if age < 7.05 { return "Landing → stalking" }
@@ -780,7 +781,7 @@ extension LakePose {
     var home: [Double]
     switch action {
     case .flock: return [5, 10, 15]
-    case .perch: return [2, 4, 6, 7.6, 10.4]
+    case .perch: return heronTrip.stops
     case .snowSlide: return [0.6, 1.45, 1.7, 2.1, 3.2]
     case .osprey:
       return dives ? [1.6, 2.38, 3.9, 4.5, 5.2, 5.72, 5.8, 5.96, 6.3, 8.5] : [1.6, 2.38, 3.9, 6.3, 8.5]
@@ -831,8 +832,13 @@ extension LakePose {
       return times.map { $0 < 2.4 ? $0 : $0 + Self.frogDelay(seed) }
     case .wood:
       let logs = Woodcutting(seed: seed)
-      return [2, 4.3] + (0..<logs.count).map { logs.hit($0) + 0.12 }
+      var times = [2, 4.3] + (0..<logs.count).map { logs.hit($0) + 0.12 }
         + [logs.home - 2, logs.home + 0.5]
+      if flushedHeron {
+        times += [logs.alarm + 0.5, logs.heronLaunch + 0.4,
+                  logs.heronLanding - 2, logs.heronLanding - 0.4, logs.heronLanding + 0.2]
+      }
+      return times.sorted()
     case .roof:
       let hops = RoofBird.hops(seed)
       return [4, 7.5, 8.4] + (0..<hops).map { RoofBird.hop(seed, $0) + 7.34 } + [11, 14]

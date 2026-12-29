@@ -27,16 +27,22 @@ extension LakePose {
     if (action == .fox || action == .deer) && (4.6..<9).contains(age) {
       return (home, 0, action == .fox, .sit)
     }
-    if action == .perch && (3.4..<12.5).contains(age) {
-      if age < 6 { return (travel(3.4, 6, home, 169), 0, false, step) }
-      if age < 7 { return (169, 0, false, .crouch) }
-      if catYields {
-        if age < 9.2 { return (travel(7, 9.2, 169, home), 0, true, step) }
-        return (home, 0, false, .sit)
+    if action == .perch {
+      let trip = heronTrip
+      let t = age - trip.warning
+      func walk(_ start: Double, _ end: Double, _ from: Double, _ to: Double) -> CatStep {
+        (travel(trip.warning + start, trip.warning + end, from, to), 0, to > from, step)
       }
-      if age < 8.6 { return (travel(7, 8.6, 169, 158), 0, false, step) }
-      if age < 9.5 { return (158, 0, false, .sit) }
-      return (travel(9.5, 12.5, 158, home), 0, true, step)
+      switch t {
+      case -2.6..<0: return walk(-2.6, 0, home, 169)
+      case 0..<1: return (169, 0, false, .crouch)
+      case 1..<3.2 where trip.catYields: return walk(1, 3.2, 169, home)
+      case 3.2..<6.5 where trip.catYields: return (home, 0, false, .sit)
+      case 1..<2.6: return walk(1, 2.6, 169, 158)
+      case 2.6..<3.5: return (158, 0, false, .sit)
+      case 3.5..<6.5: return walk(3.5, 6.5, 158, home)
+      default: break
+      }
     }
     if meetsBrood {
       if age < 33 { return (travel(30.6, 33, home, 170), 0, false, step) }
@@ -266,10 +272,10 @@ extension LakePose {
       }
     }
 
-    water.drawFeeding(grid: grid, stamp: stamp, pixel: pixel)
+    water.drawFeeding(grid: grid, pixel: pixel)
   }
 
-  private func drawFeeding(grid: SceneGrid, stamp: Stamp, pixel: Plot) {
+  private func drawFeeding(grid: SceneGrid, pixel: Plot) {
     if action == .fish && plan.warm && age < 1.2 {
       for i in 0..<4 {
         let direction = i.isMultiple(of: 2) ? 1 : -1
@@ -299,6 +305,6 @@ extension LakePose {
       }
     }
 
-    drawHeron(grid: grid, stamp: stamp, pixel: pixel)
+    drawHeron(grid: grid, pixel: pixel)
   }
 }

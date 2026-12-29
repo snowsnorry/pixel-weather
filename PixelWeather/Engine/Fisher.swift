@@ -7,6 +7,7 @@ struct Woodcutting {
     let pause = i < 2 ? 0 : 0.6 + hashCell(seed, 131)
     return 4.6 + 1.35 * Double(i) + pause + 0.38 * hashCell(seed, 132 + i)
   }
+  var startlesBirds: Bool { hashCell(seed, 63) < 0.7 }
   var alarm: Double { hit(hashCell(seed, 137) < 0.5 ? 0 : 1) + 0.2 }
   var home: Double { hit(count - 1) + 0.45 + 3.9 }
 }
@@ -253,7 +254,7 @@ extension LakePose {
     if bucket && (6.7..<31.5).contains(age) {
       drawBucket(155, shore - 1, stamp: stamp, pixel: pixel)
     }
-    if action == .wood && hashCell(seed, 63) < 0.7 {
+    if action == .wood && Woodcutting(seed: seed).startlesBirds {
       for bird in 0...1 {
         let t = age - Woodcutting(seed: seed).alarm - Double(bird) * 0.25
         if t < 0 || t > 3 { continue }

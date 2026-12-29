@@ -84,7 +84,7 @@ An idle pose, looking without acting, giving way and returning to a safe resting
 
 ### Heron
 
-1. **Arrive.** Glide low, extend legs, flare wings and land in the shallows, on the jetty or on a vacant boat. Keep the fishing pose clear of posts and reeds.
+1. **Arrive.** Keep beating the wings low over the water, extend legs, flare wings and land in the shallows, on the jetty or on a vacant boat. Keep the fishing pose clear of posts and reeds.
 2. **Wait.** Watch the water from the left reeds, balance on one leg, fold the neck, preen or take a slow step. The heron can wait much longer than the interval between other events.
 3. **Hunt.** Stalk a fish or frog within reach of the left reeds, freeze and strike. Leave distant splashes to the fisher. Lift a small fish or miss and wait. A frog escapes. A miss can disturb other fish.
 4. **Relocate.** Stretch the neck when approached. Step aside for ducks, warn the cat with open wings or leave. Run over the surface with a few splashes, cross the water and land elsewhere or depart. No visit to a fully frozen lake.

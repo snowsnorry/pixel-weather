@@ -151,11 +151,9 @@ func checkLakeLife() {
   precondition(!pair.straggler && !pair.meetsBrood && pair.duckTravel == 134)
   precondition(LakeAction.ducks.duration(seed: 21, plan: pairPlan) == 81)
 
-  let contest = (1...40).map {
-    LakePose(plan: LakePlan(noon, showHeron: true), action: .perch, seed: $0, age: 8)
-  }
-  precondition(Set(contest.map { $0.catYields }).count == 2)
-  for pose in contest { precondition((pose.perchProgress == 1) == pose.catYields) }
+  let reeds = LakePlan(noon, showHeron: true)
+  checkHeronTrip(reeds)
+  checkStartledHeron(reeds)
 
   for action in [LakeAction.pierFishing, .wood, .greeting, .feeder] {
     for tick in 0..<Int(action.duration(seed: 21) * 30) {
@@ -654,7 +652,8 @@ func checkLakeLife() {
       }
       precondition(events.count <= 3 && Set(events.map(\.action)).count == events.count)
       for event in last.events where !events.contains(where: { $0.seed == event.seed }) {
-        let end = event.action == .mallards ? last.mallardRoute.duration : event.action.duration(seed: event.seed)
+        let end = event.action == .mallards
+          ? last.mallardRoute.duration : event.action.duration(seed: event.seed, plan: last.plan)
         precondition(event.age + 0.10001 >= end)
         if event.pose(plan).jumpAge != nil {
           quietUntil[SceneEvent.landing(event.seed) / 40] = tick + 150
@@ -747,7 +746,10 @@ func checkLakeLife() {
         }
         let small = pixels(grid)
         let tall = pixels(SceneGrid(height: 422, header: 110))
-        if action != .dragonfly && action != .osprey {
+        // The moving heron's height follows the water between the two banks.
+        let inFlight = action == .perch && ((pose.heronTrip.launch..<pose.heronTrip.arrival).contains(age)
+          || (pose.heronTrip.leave..<pose.heronTrip.home).contains(age))
+        if action != .dragonfly && action != .osprey && !inFlight {
           precondition(small.shore == tall.shore, "Layout drift in \(action), seed \(seed), tick \(tick)")
         }
         precondition(small.fisher == tall.fisher, "Fisher layout drift in \(action), seed \(seed), tick \(tick)")
@@ -1080,6 +1082,145 @@ private func checkQuietReeds() {
   precondition(banks.count == 2)
 }
 
+// A translating bird can still have frozen wings. Measure its silhouette
+// in source pixels, excluding reflections and rings, over each half second.
+private func checkWingbeats(_ pose: LakePose, from start: Double, to end: Double) {
+  var pose = pose
+  let grid = SceneGrid()
+  var heights = [Int]()
+  for tick in 0..<Int((end - start) * 30) {
+    pose.age = start + Double(tick) / 30
+    var top = grid.height, bottom = 0
+    pose.drawHeron(grid: grid) { _, y, _, alpha in
+      guard alpha == 1 else { return }
+      top = min(top, y)
+      bottom = max(bottom, y)
+    }
+    heights.append(bottom - top)
+    if heights.count == 15 {
+      precondition(heights.max()! - heights.min()! >= 2, "Still wings at \(pose.age)")
+      heights.removeFirst()
+    }
+  }
+}
+
+private func checkHeronTrip(_ plan: LakePlan) {
+  for seed in [21, 22] {
+    var pose = LakePose(plan: plan, action: .perch, seed: seed)
+    let trip = pose.heronTrip
+    checkWingbeats(pose, from: trip.launch, to: trip.arrival)
+    checkWingbeats(pose, from: trip.leave, to: trip.home)
+    precondition(trip.catYields == (seed == 22))
+    precondition(trip.crossing >= 9 && trip.duration == LakeAction.perch.duration(seed: seed))
+    pose.age = trip.warning
+    precondition(pose.cat(at: 190).x == 169)
+    pose.age += 3
+    precondition(trip.catYields ? pose.cat(at: 190).x > 169 : pose.cat(at: 190).x == 158)
+
+    for grid in [SceneGrid(), SceneGrid(height: 427, header: 113)] {
+      let water = Heron.water(grid)
+      var previous: (x: Int, y: Int)?
+      for tick in 0...Int((trip.duration * 30).rounded()) {
+        pose.age = Double(tick) / 30
+        var bill: (x: Int, y: Int)?
+        var top = grid.height, bottom = 0
+        var ring = false
+        pose.drawHeron(
+          grid: grid, pixel: { x, y, color, alpha in
+            if color == 0xf2f9e3 && alpha > 0 { ring = true }
+            guard alpha == 1 else { return }
+            if color == 0xffbf5b { bill = (x, y) }
+            top = min(top, y)
+            bottom = max(bottom, y)
+          })
+        let age = pose.age
+        guard let bill else { preconditionFailure("Missing heron bill at \(age)") }
+        // Track the bill independently of the changing wingspan. The two
+        // turns foreshorten it while both feet stay on the same spot.
+        if let previous {
+          let turning = (trip.home + 0.7...trip.home + 1.4).contains(age)
+            || (trip.leave - 0.9...trip.leave - 0.5).contains(age)
+          precondition(abs(bill.y - previous.y) <= 3 && abs(bill.x - previous.x) <= (turning ? 6 : 2),
+                       "Heron jump at \(age) from \(previous) to \(bill)")
+        }
+        previous = bill
+        if age < 0.4 || age > trip.home + 1.4 {
+          precondition(bottom == water - 1 && (18...19).contains(water - top))
+        }
+        if (trip.arrival + 0.5...trip.warning - 0.5).contains(age) {
+          precondition(top == grid.shore - 6 && bottom == grid.shore - 1)
+        }
+        if abs(age - (trip.warning + 1.6)) < 0.01 {
+          precondition((bottom == grid.shore - 1) == trip.catYields)
+        }
+        if abs(age - (trip.launch + 0.1)) < 0.01 || abs(age - (trip.home + 0.1)) < 0.01 {
+          precondition(ring)
+        }
+      }
+    }
+  }
+}
+
+private func checkStartledHeron(_ plan: LakePlan) {
+  // A short visit, a long visit, and an axe blow the heron ignores.
+  for seed in [3, 21, 22] {
+    let logs = Woodcutting(seed: seed)
+    var pose = LakePose(plan: plan, action: .wood, seed: seed)
+    let end = LakeAction.wood.duration(seed: seed, plan: plan)
+    precondition(logs.duration(heron: false) == logs.home + 2)
+    precondition(pose.flushedHeron == (seed != 22))
+    if pose.flushedHeron {
+      precondition(logs.heronLanding >= logs.home + 4.5 && end >= logs.heronLanding + 1)
+      checkWingbeats(pose, from: logs.heronLaunch, to: logs.heronLaunch + 1.7)
+      checkWingbeats(pose, from: logs.heronLanding - 3.5, to: logs.heronLanding)
+    } else {
+      precondition(end == logs.home + 2)
+    }
+    for grid in [SceneGrid(), SceneGrid(height: 427, header: 113)] {
+      let water = Heron.water(grid)
+      var previous: (x: Int, y: Int)?
+      var hidden = 0
+      for tick in 0..<Int(end * 30) {
+        let age = Double(tick) / 30
+        pose.age = age
+        var bill: (x: Int, y: Int)?
+        var bottom = 0
+        var ring = false
+        pose.drawHeron(grid: grid) { x, y, color, alpha in
+          if color == 0xf2f9e3 { ring = true }
+          guard x >= 0 && alpha == 1 else { return }
+          if color == 0xffbf5b { bill = (x, y) }
+          bottom = max(bottom, y)
+        }
+        if bottom == 0 { hidden += 1 }
+        let out = age - logs.heronLaunch
+        let back = logs.heronLanding - age
+        if !pose.flushedHeron || age < logs.alarm || back < -0.6 {
+          precondition(bottom == water - 1 && (bill?.x ?? 0) > Heron.x)
+        } else if out >= -0.55 && out < 1.35 {
+          precondition((bill?.x ?? 276) < Heron.x)
+        } else if (1.35..<1.7).contains(out) {
+          precondition(bottom > 0)
+        } else if (2.1..<3).contains(out) {
+          precondition(bottom == 0)
+        } else if back < 2 {
+          precondition(bill != nil)
+        }
+        if pose.flushedHeron && ((0..<0.8).contains(out) || (0..<0.8).contains(-back)) {
+          precondition(ring)
+        }
+        if let bill, let previous {
+          let turning = (-1.3 ... -0.5).contains(out)
+          precondition(abs(bill.x - previous.x) <= (turning ? 6 : 2) && abs(bill.y - previous.y) <= 3,
+                       "Firewood heron jump at \(age) from \(previous) to \(bill)")
+        }
+        previous = bill
+      }
+      precondition(pose.flushedHeron ? hidden >= 30 : hidden == 0)
+    }
+  }
+}
+
 private func checkReedsAndMallards(_ noon: Frame) {
   let plan = LakePlan(noon, showHeron: true)
   // Previously the fish leapt through a duck on the final dragonfly pass.
@@ -1121,8 +1262,7 @@ private func checkReedsAndMallards(_ noon: Frame) {
       var contact = false
       var reflection = false
       pose.drawHeron(
-        grid: grid, stamp: { _, _, _, _ in preconditionFailure("Unexpected flight") },
-        pixel: { x, y, color, alpha in
+        grid: grid, pixel: { x, y, color, alpha in
           precondition((40...96).contains(x) && y > grid.shore && y < grid.height)
           top = min(top, y)
           if x == Heron.target && y == water && color == 0xffbf5b { contact = true }
@@ -1149,8 +1289,7 @@ private func checkReedsAndMallards(_ noon: Frame) {
     func heron(_ pose: LakePose) -> [Int] {
       var body = [Int]()
       pose.drawHeron(
-        grid: grid, stamp: { _, _, _, _ in preconditionFailure() },
-        pixel: { x, y, _, _ in body.append(y * 276 + x) })
+        grid: grid, pixel: { x, y, _, _ in body.append(y * 276 + x) })
       return body
     }
     precondition(heron(right) == heron(LakePose(plan: plan, age: frog.age)))

@@ -54,8 +54,6 @@ extension LakePose {
     return center + reach < tail || center - reach > lead
   }
 
-  var flushedHeron: Bool { action == .wood && plan.heron && hashCell(seed, 63) < 0.7 }
-
   func scatter(x: Int, y: Int, time: Double, spread: Int, pixel: Plot) {
     guard (0..<0.8).contains(time) else { return }
     let p = time / 0.8
