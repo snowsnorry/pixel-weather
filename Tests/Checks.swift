@@ -1522,6 +1522,36 @@ private func checkMETAR() throws {
   let stopped = try read(#""rawOb":"METAR EHRD 301025Z 21009KT 9999 BKN046 10/08 Q1002 TEMPO 6000 RADZ""#)
   precondition(!apply([stopped]).wet)
   precondition(apply([stopped], after: 2100).wet)
+  // Rotterdam reported dry conditions five minutes before the hour while
+  // both the current and hourly model predicted rain. Rebuild the cached day
+  // at rollover, then renew the model without requesting another METAR.
+  let boundary = floor(now / 3600) * 3600
+  func rainy(_ time: Double) -> Sample {
+    var sample = model
+    sample.time = time
+    return sample
+  }
+  let dryReport = METAR(
+    time: boundary - 300, cover: 75, proximity: stopped.proximity, weather: stopped.weather)
+  func rotterdam(_ updated: Double) -> Forecast {
+    Forecast(
+      place: place, timezone: "Europe/Amsterdam", updated: updated, fetched: updated + 3,
+      current: rainy(updated), hours: (-1...2).map { rainy(boundary + Double($0 * 3600)) },
+      observations: [dryReport],
+      metarSchedule: .init(checked: boundary - 40, next: boundary + 29 * 60))
+  }
+  let saved = rotterdam(boundary - 900)
+  let renewed = rotterdam(boundary)
+  for (forecast, time) in [(saved, boundary - 2), (saved, boundary), (renewed, boundary + 3)] {
+    let day = Day(forecast, at: time)!
+    precondition(day.samples[0].usesMETAR && day.samples[0].sky == .mostlyCloudy)
+    precondition(!day.samples[0].wet && day.frame(at: 0).weather.drops == 0)
+    precondition(day.samples.dropFirst().allSatisfy { !$0.usesMETAR && $0.wet })
+  }
+  let entries = WidgetForecast.entries(for: saved, at: boundary - 2)
+  precondition(entries[1].time == boundary && !entries[1].day!.samples[0].wet)
+  precondition(entries[2].time == dryReport.expires && entries[2].day!.samples[0].wet)
+  precondition(!entries[2].day!.samples[0].usesMETAR)
   let variable = try read(#""wdir":"VRB","wspd":9,"wxString":"//""#)
   precondition(apply([variable]).wet && apply([variable]).direction == model.direction)
   let identical = METAR(time: now, proximity: 1, temperature: 9.8, speed: 6.9, direction: 234)

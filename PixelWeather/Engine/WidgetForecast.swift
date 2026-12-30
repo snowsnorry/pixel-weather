@@ -144,16 +144,16 @@ struct WidgetForecast: Codable {
       return [(now, nil)]
     }
     var entries: [(time: Double, day: Day?)] = [(now, day)]
-    // Drop expired observations even if WidgetKit defers the next network refresh.
-    while let expiry = entries.last?.day?.nextObservationExpiry,
-      expiry < (day.samples.dropFirst().first?.time ?? last.time + 3600)
-    {
-      entries.append((expiry, Day(data, at: expiry)))
+    // Observations can outlast the first hour boundary. Include their expiry
+    // even if WidgetKit defers the next reload, merging coincident entries.
+    var times = Set(day.samples.dropFirst().prefix(6).map(\.time))
+    for report in data.observations ?? [] where report.time <= now && now < report.expires {
+      if report.expires < last.time + 3600 { times.insert(report.expires) }
     }
-    for hour in day.samples.dropFirst().prefix(6) {
-      entries.append((hour.time, Day(data, at: hour.time)))
+    for time in times.sorted() {
+      entries.append((time, Day(data, at: time)))
     }
-    if entries.last?.time == last.time || last.time <= now {
+    if times.contains(last.time) || last.time <= now {
       entries.append((last.time + 3600, nil))
     }
     return entries

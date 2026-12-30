@@ -165,10 +165,9 @@ struct Forecast: Codable {
       return []
     }
     let useCurrent = updated >= start.time && updated <= now + 60 && now - updated < 3600
-    var first = useCurrent ? current : start
-    if useCurrent || (metarSchedule?.checked ?? 0) >= start.time {
-      first = METAR.corrected(first, using: observations ?? [], at: now)
-    }
+    // At rollover the hourly model may temporarily stand in for current
+    // conditions. Observation validity depends on age, not the clock hour.
+    var first = METAR.corrected(useCurrent ? current : start, using: observations ?? [], at: now)
     first.time = now
     return [first] + hours.filter { $0.time > now }.prefix(23)
   }
