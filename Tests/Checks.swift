@@ -43,6 +43,9 @@ struct Example: Decodable {
   static func main() async throws {
     try await checkWidgetLocations()
     try await checkWidgetForecast()
+    try checkCloudCover()
+    try checkMETAR()
+    try await checkReportSchedule()
     try checkHours()
     try checkDebugScene()
     checkAtmosphere()
@@ -1326,6 +1329,314 @@ private func checkVegetation() {
     precondition((resting.rgba.suffix(lake) == bent.rgba.suffix(lake)) == ice)
   }
   print("Verified anchored reeds and trees, wind reversal, rebound and frozen shoreline")
+}
+
+private func checkReportSchedule() async throws {
+  let place = Place(name: "Prague", latitude: 50.08, longitude: 14.42)
+  let hour = 1767268800.0
+  let iso = ISO8601DateFormatter()
+  iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+  func report(_ id: String, _ minutes: Int, delay: Double = 135, special: Bool = false)
+    -> [String: Any]
+  {
+    let time = hour + Double(minutes * 60)
+    return [
+      "icaoId": id, "obsTime": time, "metarType": special ? "SPECI" : "METAR",
+      "receiptTime": iso.string(from: Date(timeIntervalSince1970: time + delay)),
+      "lat": 50.08, "lon": 14.42, "temp": minutes == 0 ? 8 : 10,
+    ]
+  }
+  func batch(_ rows: [[String: Any]], _ minutes: Int) throws -> METAR.Batch {
+    try METAR.decode(
+      JSONSerialization.data(withJSONObject: rows), near: place, now: hour + Double(minutes * 60))
+  }
+
+  let prague = [-120, -90, -60, -30].map { report("LKPR", $0) }
+  let kbely = [-180, -120, -60].map { report("LKKB", $0, delay: 315) }
+  let rotterdam = [-95, -65, -35, -5].map { report("EHRD", $0, delay: 190) }
+  let first = try batch(prague + kbely, -1)
+  precondition(first.schedule.next == hour + 3 * 60 && first.observations.count == 2)
+  let hourly = try batch(kbely, 1)
+  precondition(hourly.schedule.next == hour + 6 * 60 && hourly.observations.isEmpty)
+  let received = try batch([report("LKPR", 0)] + prague + kbely, 3)
+  precondition(received.schedule.next == hour + 6 * 60 && received.observations.count == 1)
+  let both = try batch([report("LKPR", 0), report("LKKB", 0, delay: 315)] + prague + kbely, 6)
+  precondition(both.schedule.next == hour + 33 * 60)
+  let shifted = try batch(rotterdam, 0)
+  precondition(shifted.schedule.next == hour + 29 * 60)
+  let neighboring = [-180, -120, -60].map { report("SECOND", $0, delay: 190) }
+  let grouped = try batch(prague + neighboring, 0)
+  precondition(grouped.schedule.next == hour + 4 * 60)
+  let interrupted = try batch([-150, -120, -60, -30].map { report("LKPR", $0) }, 0)
+  precondition(interrupted.schedule.next == hour + 180)
+  let special = try batch([report("LKPR", -10, special: true), report("LKPR", -30, delay: 800)] + prague, 0)
+  precondition(special.schedule.next == hour + 180 && special.observations[0].time == hour - 600)
+  let missing = try batch(prague, 3)
+  let retry = try batch(prague, 5)
+  precondition(missing.schedule.next == hour + 300 && retry.schedule.next == hour + 1980)
+  let unknown = try batch([report("NEW", -10)], 0)
+  let absent = try batch([], 0)
+  precondition(unknown.schedule.next == hour + 900 && absent.schedule.next == hour + 3600)
+  for batch in [unknown, absent, shifted] {
+    precondition(batch.schedule.deadline(for: .app, at: hour) == hour + 300)
+    precondition(batch.schedule.deadline(for: .widget, at: hour) == batch.schedule.next)
+  }
+  // An early release replaces the poll. Wait up to a minute for a later one.
+  precondition(first.schedule.deadline(for: .app, at: hour) == hour + 180)
+  precondition(hourly.schedule.deadline(for: .app, at: hour) == hour + 360)
+  precondition(missing.schedule.deadline(for: .app, at: hour) == hour + 300)
+  let merge = METAR.Schedule(checked: hour, next: hour + 360)
+  let separate = METAR.Schedule(checked: hour, next: hour + 361)
+  precondition(merge.deadline(for: .app, at: hour) == hour + 360)
+  precondition(separate.deadline(for: .app, at: hour) == hour + 300)
+  precondition(separate.canReuseRequest(started: hour + 250, at: hour + 300))
+  precondition(!separate.canReuseRequest(started: hour + 239, at: hour + 300))
+  precondition(!merge.canReuseRequest(started: hour + 359, at: hour + 360))
+  precondition(merge.canReuseRequest(started: hour + 360, at: hour + 375))
+
+  let bytes = try Data(contentsOf: URL(fileURLWithPath: "Tests/Reference/forecast.json"))
+  let now = hour + 900
+  var model = try WeatherAPI.decode(bytes, place: place, now: now)
+  let regular = [report("LKPR", 0)] + prague
+  model.recordMETAR(try batch(regular, 15), at: now)
+  let due = hour + 1980
+  let poll = now + 300
+  precondition(!model.metarDue(at: poll - 1) && model.metarDue(at: poll))
+  precondition(model.metarDue(at: poll + 30) && !model.metarDue(at: poll + 30, for: .widget))
+  // Return from the background just outside or inside the merge window.
+  precondition(model.metarDue(at: due - 61) && !model.metarDue(at: due - 60))
+  precondition(model.nextRefresh(modelDue: due + 600, at: due - 10) == due)
+  precondition(model.metarDue(at: due))
+  precondition(model.nextRefresh(modelDue: now + 900, at: now) == poll)
+  precondition(model.nextRefresh(modelDue: now + 120, at: now) == now + 120)
+  var foreground = model
+  let withSpecial = [report("LKPR", 19, delay: 30, special: true)] + regular
+  foreground.recordMETAR(try batch(withSpecial, 20), at: poll)
+  precondition(foreground.observations?.first?.time == hour + 19 * 60)
+  precondition(foreground.fetched == now && foreground.metarSchedule?.next == due)
+  precondition(foreground.nextRefresh(modelDue: now + 900, at: poll) == poll + 300)
+  foreground.recordMETAR(try batch(withSpecial, 27), at: hour + 27 * 60)
+  precondition(!foreground.metarDue(at: due - 1) && foreground.metarDue(at: due))
+  precondition(foreground.nextRefresh(modelDue: due + 600, at: hour + 27 * 60) == due)
+  precondition(WidgetForecast.nextReload(for: model, at: now) == due)
+  let cache = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: cache) }
+  let widget = WidgetForecast(place: place, forecast: model)
+  let early = await widget.refreshed(at: due - 1, cache: cache, updateMETAR: { _ in
+    fatalError("Premature report request")
+  }) { _ in fatalError("Premature forecast request") }
+  precondition(early?.revision == now)
+  let next = try batch([report("LKPR", 30), report("LKPR", 0)] + prague, 33)
+  let revised = await widget.refreshed(at: due, cache: cache, updateMETAR: { previous in
+    var updated = previous
+    updated.recordMETAR(next, at: due)
+    return updated
+  }) { _ in fatalError("METAR should not reload Open-Meteo") }
+  precondition(revised?.fetched == now && revised?.revision == due)
+  precondition(widget.latest(in: cache)?.metarSchedule?.next == hour + 63 * 60)
+  precondition(WidgetForecast.nextReload(for: revised, at: due) == now + 1800)
+  let newerModel = try WeatherAPI.decode(bytes, place: place, now: now + 900)
+  let combined = WidgetForecast.matching(WidgetLocation(city: place), shared: newerModel, cached: revised)
+  precondition(combined?.fetched == newerModel.fetched && combined?.revision == due)
+  // An airport can publish just after the hour, before WidgetKit renews the model.
+  let nextHour = hour + 3780
+  let afterBoundary = try batch([report("LKPR", 60), report("LKPR", 30)] + prague, 63)
+  var awaitingModel = newerModel
+  awaitingModel.recordMETAR(afterBoundary, at: nextHour)
+  precondition(awaitingModel.window(at: nextHour)[0].usesMETAR)
+  precondition(!awaitingModel.window(at: nextHour)[1].usesMETAR)
+  model.recordMETAR(nil, at: due)
+  precondition(model.metarSchedule?.next == due + 120 && model.window(at: due)[0].usesMETAR)
+  model.recordMETAR(nil, at: due + 120)
+  precondition(model.metarSchedule?.next == due + 1020)
+  precondition(!model.metarDue(at: due + 420))
+  print("Verified five-minute polls, merged station releases, SPECI, retries and independent widget refresh")
+}
+
+private func checkMETAR() throws {
+  let place = Place(name: "Rotterdam", latitude: 51.9225, longitude: 4.47917)
+  let now = 1798626600.0
+  let model = Sample(
+    time: now, temperature: 9.8, code: 61, speed: 6.9, direction: 234, precipitation: 0.48,
+    cloud: 100, interval: 900, visibility: 11400)
+  func read(_ fields: String) throws -> METAR {
+    let json = """
+      [{"icaoId":"EHRD","lat":51.954,"lon":4.444,"obsTime":1798626300,\(fields)}]
+      """
+    return try METAR.decode(Data(json.utf8), near: place, now: now).observations[0]
+  }
+  func apply(_ reports: [METAR], to sample: Sample = model, after: Double = 0) -> Sample {
+    METAR.corrected(sample, using: reports, at: now + after)
+  }
+  let airport = try read("""
+    "temp":10,"wspd":9,"wdir":210,"visib":"6+","wxString":"-DZ -RA",
+    "clouds":[{"cover":"FEW","base":1500},{"cover":"BKN","base":4600}]
+    """)
+  let cached = try JSONDecoder().decode(METAR.self, from: JSONEncoder().encode(airport))
+  let rain = apply([cached])
+  precondition(rain.usesMETAR && rain.kind == .rain && rain.wet && rain.code == 61)
+  precondition((75..<80).contains(rain.cloudCover) && (9.9..<10).contains(rain.temperature))
+  precondition((4.63..<5).contains(rain.speed) && (210..<215).contains(rain.direction))
+  precondition(rain.visibility == model.visibility && rain.precipitation == model.precipitation)
+  var blend = Blend()
+  rain.blend(1, into: &blend)
+  precondition(blend.clear > 0 && blend.drops > 0 && blend.drops < model.intensity)
+  precondition(apply([airport], after: 1200).speed > rain.speed)
+  precondition(apply([airport], after: 3300) == model)
+  let distant = METAR(time: now, proximity: 0.1, speed: airport.speed, weather: airport.weather)
+  precondition(apply([distant]).speed > rain.speed && apply([distant]).intensity == model.intensity)
+
+  let temp = try read(#""temp":5,"wdir":"VRB","wspd":null,"visib":"///""#)
+  let wind = try read(#""wspd":10,"wdir":"VRB","temp":"missing""#)
+  let partial = apply([temp, wind])
+  precondition(partial.usesMETAR && partial.temperature < 6 && partial.speed < 5.5)
+  precondition(partial.direction == model.direction && partial.visibility == model.visibility)
+  precondition(partial.code == model.code && partial.metarCloud == nil)
+  let missing = try read(#""temp":null,"wxString":"VCSH","wspd":-1,"wdir":999,"visib":"6+""#)
+  precondition(apply([missing]) == model && !apply([missing]).usesMETAR)
+  var north = model
+  north.direction = 350
+  let across = METAR(time: now, proximity: 0.5, direction: 10)
+  precondition(abs(apply([across], to: north).direction) < 0.001)
+  let calm = try read(#""wspd":0,"wdir":0"#)
+  precondition(apply([calm]).direction == model.direction)
+  let dense = try read(#""visib":0.25,"wxString":"FZFG""#)
+  let fog = apply([dense])
+  precondition(fog.code == 48 && !fog.wet && fog.visibility! < 1500)
+  let dry = try read(#""cover":"CAVOK","visib":"6+""#)
+  let cleared = apply([dry], to: fog)
+  precondition(cleared.sky != nil && !cleared.wet && cleared.visibility! > 8000)
+  precondition(!apply([dry]).wet && apply([dry]).precipitation == model.precipitation)
+  let mist = try read(#""wxString":"-RA FG","visib":"0.5""#)
+  let mixed = apply([mist])
+  blend = Blend()
+  mixed.blend(1, into: &blend)
+  precondition(mixed.kind == .rain && blend.drops > 0 && blend.haze > 0)
+  var dryModel = model
+  dryModel.code = 3
+  dryModel.precipitation = 0
+  let heavy = try read(#""wxString":"+RA""#)
+  let started = apply([airport, heavy], to: dryModel)
+  precondition(started.kind == .rain && started.wet && started.precipitation == 0)
+  precondition(started.intensity > 0.32 && started.intensity < 1)
+  let stopped = try read(#""rawOb":"METAR EHRD 301025Z 21009KT 9999 BKN046 10/08 Q1002 TEMPO 6000 RADZ""#)
+  precondition(!apply([stopped]).wet)
+  precondition(apply([stopped], after: 2100).wet)
+  let variable = try read(#""wdir":"VRB","wspd":9,"wxString":"//""#)
+  precondition(apply([variable]).wet && apply([variable]).direction == model.direction)
+  let identical = METAR(time: now, proximity: 1, temperature: 9.8, speed: 6.9, direction: 234)
+  precondition(!apply([identical]).usesMETAR)
+  let temperatureOnly = METAR(time: now, proximity: 1, temperature: 3)
+  precondition(apply([temperatureOnly]).usesMETAR && apply([temperatureOnly]).temperature == 3)
+  let snow = try read(#""wxString":"+SN","temp":-1"#)
+  let conflict = apply([airport, snow])
+  precondition(conflict.code == model.code && conflict.temperature < model.temperature)
+  precondition(apply([snow]).code == 75 && apply([snow]).wet)
+  for (group, code) in [("-DZ", 51), ("+RA", 65), ("SHRA", 81), ("-FZRA", 66),
+                         ("TSRAGR", 96), ("-SHSN", 85), ("FG", 45)] {
+    let report = try read("\"wxString\":\"\(group)\"")
+    precondition(apply([report]).code == code)
+  }
+  print("Verified METAR rain, snow, fog, visibility limits, wind, independent fields and fallback")
+}
+
+private func checkCloudCover() throws {
+  let place = Place(name: "Prague", latitude: 50.08, longitude: 14.42)
+  let now = 1767269700.0
+  let bytes = try Data(contentsOf: URL(fileURLWithPath: "Tests/Reference/forecast.json"))
+  let original = try WeatherAPI.decode(bytes, place: place, now: now)
+  precondition(original.current.layers == nil && original.observations == nil)
+  var payload = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]
+  var fields = payload["current"] as! [String: Double]
+  fields["weather_code"] = 3
+  fields["cloud_cover"] = 97
+  fields["cloud_cover_low"] = 57
+  fields["cloud_cover_mid"] = 90
+  fields["cloud_cover_high"] = 42
+  payload["current"] = fields
+  var forecast = try WeatherAPI.decode(
+    JSONSerialization.data(withJSONObject: payload), place: place, now: now)
+  let model = forecast.current
+  precondition(model.layers?.mid == 90 && model.sky == .mostlyCloudy)
+  let reports = """
+    [
+      {"icaoId":"LKPR","lat":50.101,"lon":14.26,"obsTime":1767268800,"clouds":[{"cover":"FEW"}]},
+      {"icaoId":"LKPR","lat":50.101,"lon":14.26,"obsTime":1767267900,"cover":"OVC"},
+      {"icaoId":"LKKB","lat":50.123,"lon":14.538,"obsTime":1767267900,
+       "clouds":[{"cover":"FEW"},{"cover":"BKN"}]},
+      {"icaoId":"OLD","lat":50.08,"lon":14.42,"obsTime":1767266100,"cover":"OVC"},
+      {"icaoId":"FUTURE","lat":50.08,"lon":14.42,"obsTime":1767269900,"cover":"OVC"},
+      {"icaoId":"FAR","lat":50.5,"lon":14.42,"obsTime":1767269700,"cover":"OVC"},
+      {"icaoId":"UNKNOWN","lat":50.08,"lon":14.42,"obsTime":1767269700,"cover":"OVX"},
+      {"icaoId":"MISSING","clouds":null}
+    ]
+    """
+  let stations = try METAR.decode(Data(reports.utf8), near: place, now: now).observations
+  precondition(stations.count == 2 && stations[0].cover == 75 && stations[1].cover == 18.75)
+  precondition(stations[0].proximity > stations[1].proximity)
+  let local = METAR(time: now, cover: 18.75, proximity: 1)
+  let opposite = METAR(time: now, cover: 100, proximity: 1)
+  func adjust(_ sample: Sample, _ stations: [METAR], after: Double = 0) -> Double {
+    METAR.corrected(sample, using: stations, at: now + after).cloudCover
+  }
+  precondition(adjust(model, [local, opposite]) == model.cloud)
+  let match = METAR(time: now, cover: model.cloud, proximity: 0.8)
+  for reports in [[], [match], [local, opposite]] {
+    precondition(METAR.corrected(model, using: reports, at: now).metarCloud == nil)
+  }
+  precondition(METAR.corrected(model, using: [local], at: now + 3600).metarCloud == nil)
+  precondition(adjust(model, [local]) < adjust(model, [local], after: 1800))
+  precondition(adjust(model, [local], after: 3600) == model.cloud)
+  precondition(adjust(model, [local]) > local.cover!)
+  var low = model
+  low.layers = .init(low: 97, mid: 0, high: 0)
+  precondition(adjust(low, [local]) == local.cover)
+  for code in [45, 48, 61, 71, 95] {
+    var sample = low
+    sample.code = code
+    precondition(sample.sky == nil && adjust(sample, [local]) == local.cover)
+  }
+  low.precipitation = 0.1
+  precondition(adjust(low, [local]) == local.cover)
+
+  forecast.observations = stations
+  let cached = try JSONDecoder().decode(Forecast.self, from: JSONEncoder().encode(forecast))
+  let day = Day(cached, at: now)!
+  precondition(day.samples[0].metarCloud != nil && day.samples[0].cloudCover < model.cloud)
+  precondition(day.samples[0].temperature == model.temperature && cached.current.metarCloud == nil)
+  precondition(day.samples.dropFirst().allSatisfy { $0.metarCloud == nil })
+  precondition(day.samples[1].cloudCover == original.window(at: now)[1].cloud)
+  let timeline = WidgetForecast.entries(for: cached, at: now)
+  precondition(timeline[1].time == now + 1800 && timeline[1].day!.samples[0].cloudCover < model.cloud)
+  precondition(timeline[2].time == now + 2700 && timeline[2].day!.samples[0].cloudCover == 20)
+  precondition(timeline[2].day!.samples[0].metarCloud == nil)
+
+  let landscape = Landscape()
+  var frame = day.frame(at: 0)
+  let cases: [(Double, Sample.Sky)] = [
+    (0, .clear), (5, .mostlyClear), (30, .partlyCloudy), (60, .mostlyCloudy),
+    (76, .mostlyCloudy), (97, .mostlyCloudy), (98, .overcast), (100, .overcast),
+  ]
+  for (cover, expected) in cases {
+    var sample = model
+    sample.cloud = cover
+    precondition(sample.sky == expected)
+    if expected == .mostlyCloudy {
+      precondition(sample.label(frame.moment) == String(localized: "Mostly cloudy"))
+    }
+    frame.weather = Blend()
+    sample.blend(1, into: &frame.weather)
+    precondition(frame.weather.cloud == cover / 100 && frame.weather.clear == 1 - cover / 100)
+  }
+  var scene = DebugScene()
+  func openings(_ cover: Double) -> Int {
+    scene.conditions = .init(kind: .cloud, cloud: cover)
+    let pixels = landscape.render(scene.makeDay().frame(at: 12))
+    return pixels.sky.prefix(276 * 50).filter { $0 }.count
+  }
+  let broken = openings(90)
+  precondition(broken > 0 && broken < openings(75) && openings(100) == 0)
+  print("Verified METAR weighting, layers, fallback, expiry, sky labels and breaks in the clouds")
 }
 
 func checkForecast(_ path: String) throws {

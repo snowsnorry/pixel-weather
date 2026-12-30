@@ -22,11 +22,15 @@ struct CityRow: View {
     .onDisappear { onScreen = false }
     .task(id: [running, store.connected]) {
       guard running, card.place != .debug else { return }
+      var scheduled = false
       while !Task.isCancelled {
         date = .now
-        await card.refresh(using: store)
-        let age = Date.now.timeIntervalSince1970 - (card.forecast?.fetched ?? 0)
-        let interval = card.failed ? 120 : card.needsAccess ? 900 : max(15, 900 - age)
+        await card.refresh(using: store, scheduled: scheduled)
+        scheduled = true
+        date = .now
+        let now = date.timeIntervalSince1970
+        let next = card.forecast.map { $0.nextRefresh(modelDue: $0.fetched + 900, at: now) }
+        let interval = card.failed ? 120 : card.needsAccess ? 900 : max(15, (next ?? now) - now)
         do { try await Task.sleep(for: .seconds(interval)) } catch { return }
       }
     }

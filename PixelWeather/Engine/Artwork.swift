@@ -111,7 +111,7 @@ struct Artwork: Decodable {
 enum Kind: String, Codable, CaseIterable { case clear, cloud, fog, rain, storm, snow }
 struct Blend: Equatable {
   var clear = 0.0, cloud = 0.0, fog = 0.0, rain = 0.0, storm = 0.0, snow = 0.0, drops = 0.0,
-    flakes = 0.0
+    flakes = 0.0, haze = 0.0
   mutating func add(_ kind: Kind, weight: Double, cover: Double? = nil, wet: Double = 0) {
     if let cover {
       cloud += cover * weight
@@ -222,7 +222,7 @@ struct Frame: Equatable {
   var stokingFire = false
 
   var daytimeFog: Double {
-    weather.fog * ease(8.4, 9.6, moment.scene) * (1 - ease(18.4, 20, moment.scene))
+    max(weather.fog, 0.7 * sat(weather.haze)) * ease(8.4, 9.6, moment.scene) * (1 - ease(18.4, 20, moment.scene))
   }
 }
 struct Pixels {

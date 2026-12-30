@@ -25,7 +25,7 @@ import Foundation
     try? JSONEncoder().encode(data).write(to: file, options: [.atomic, .completeFileProtection])
   }
 
-  func refresh(using store: WeatherStore) async {
+  func refresh(using store: WeatherStore, scheduled: Bool) async {
     guard !removed else { return }
     let automatic = place == nil
     needsAccess = automatic && !store.canLocate
@@ -42,12 +42,16 @@ import Foundation
       forecast = cached
     }
     if let primary = store.day?.data, primary.place.automatic == automatic,
-      automatic || primary.place.id == id, primary.fetched > (forecast?.fetched ?? 0)
+      automatic || primary.place.id == id, primary.revision > (forecast?.revision ?? 0)
     {
       cache(primary)
     }
     failed = false
     do {
+      let modelIsFresh = forecast.map {
+        now >= $0.fetched && now - $0.fetched < 900 && !$0.window(at: now).isEmpty
+          && $0.place.language == DisplayPreferences.appLanguage
+      } ?? false
       let target: Place
       if let place {
         if place.language != DisplayPreferences.appLanguage,
@@ -61,18 +65,26 @@ import Foundation
         } else {
           target = place
         }
+      } else if scheduled, modelIsFresh, let forecast {
+        // A METAR timer between model updates doesn't need another GPS fix.
+        target = forecast.place
       } else {
         target = try await store.currentPlace()
         try Task.checkCancellation()
         if let old = forecast?.place, old.distance(to: target) > 5000 { forecast = nil }
       }
       try Task.checkCancellation()
-      if let forecast, now - forecast.fetched < 900, !forecast.window(at: now).isEmpty,
-        forecast.place.language == DisplayPreferences.appLanguage
+      if let forecast, modelIsFresh,
+        !automatic || forecast.place.distance(to: target) < 500
       {
+        if forecast.metarDue(at: now) {
+          let updated = await WeatherAPI.refreshMETAR(forecast)
+          guard !removed, !Task.isCancelled else { return }
+          cache(updated)
+        }
         return
       }
-      let data = try await WeatherAPI.load(target)
+      let data = try await WeatherAPI.load(target, previous: forecast)
       guard !removed, !Task.isCancelled else { return }
       cache(data)
     } catch {

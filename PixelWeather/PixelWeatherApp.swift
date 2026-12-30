@@ -27,7 +27,7 @@ private struct WeatherHome: View {
             if store.loading {
               ProgressView().tint(.ink)
             } else {
-              Button(String(localized: "Retry"), systemImage: "arrow.clockwise") { store.refresh() }
+              Button(String(localized: "Retry"), systemImage: "arrow.clockwise") { store.refresh(forceMETAR: true) }
                 .frame(
                   minHeight: 44)
             }
@@ -111,7 +111,7 @@ private struct Dashboard: View {
           day: day, frame: frame, palette: palette, pos: pos, event: event,
           stale: store.cached, spoken: spoken, seek: seek, dragging: $dragging
         ).frame(height: w * 0.24)
-        controls(sample, palette)
+        controls(sample, palette, width: w)
           .padding(.horizontal, 16)
           .padding(.bottom, 10)
       }.frame(width: w)
@@ -281,9 +281,9 @@ private struct Dashboard: View {
       Text(sample.windLabel(locale: locale))
     }
   }
-  private func controls(_ sample: Sample, _ p: Palette) -> some View {
+  private func controls(_ sample: Sample, _ p: Palette, width: CGFloat) -> some View {
     VStack(spacing: 12) {
-      if !debug { source(p) }
+      if !debug { source(p, metar: pos == 0 && sample.usesMETAR, width: width) }
       HStack(spacing: 9) {
         Button {
           glide?.cancel()
@@ -344,21 +344,41 @@ private struct Dashboard: View {
       }
     }.buttonStyle(.plain)
   }
-  private func source(_ p: Palette) -> some View {
-    HStack(spacing: 8) {
+  private func source(_ p: Palette, metar: Bool, width: CGFloat) -> some View {
+    let compact = metar && width < 350
+    let time = day.data.clock(day.data.updated, day: store.cached)
+    let status = statusTitle + " · " + time
+    return HStack(spacing: metar ? 4 : 8) {
       Button {
         open(.places)
       } label: {
         HStack(spacing: 5) {
-          Image(systemName: day.data.place.automatic ? "location.fill" : "mappin.and.ellipse")
-          Text(status).lineLimit(2).minimumScaleFactor(0.7)
+          if !metar || width >= 310 {
+            Image(systemName: day.data.place.automatic ? "location.fill" : "mappin.and.ellipse")
+          }
+          ViewThatFits(in: .horizontal) {
+            Text(status)
+            VStack(alignment: .leading, spacing: 1) {
+              Text(statusTitle)
+              Text(time)
+            }.lineLimit(1).minimumScaleFactor(0.7)
+          }
         }.frame(minHeight: 44)
-      }.accessibilityIdentifier("source")
+      }.accessibilityLabel(status).accessibilityIdentifier("source")
       Spacer(minLength: 0)
-      Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!).frame(
-        minHeight: 44)
+      HStack(spacing: 3) {
+        Link(destination: URL(string: "https://open-meteo.com/")!) {
+          Text(verbatim: "Open-Meteo").frame(minHeight: 44).contentShape(Rectangle())
+        }
+        if metar {
+          Text(verbatim: "+").accessibilityHidden(true)
+          Link(destination: URL(string: "https://aviationweather.gov/data/metar/")!) {
+            Text(verbatim: "METAR").frame(minHeight: 44).contentShape(Rectangle())
+          }
+        }
+      }.lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
       Button {
-        store.refresh()
+        store.refresh(forceMETAR: true)
       } label: {
         Group {
           if store.loading {
@@ -368,16 +388,14 @@ private struct Dashboard: View {
           }
         }.frame(width: 44, height: 44).contentShape(Rectangle())
       }.disabled(store.loading).accessibilityLabel(String(localized: "Refresh"))
-    }.padding(.leading, 8).foregroundStyle(p.light.opacity(0.88)).font(
-      .system(size: 14, weight: .medium))
+    }.padding(.leading, compact ? 0 : 8).foregroundStyle(p.light.opacity(0.88)).font(
+      .system(size: compact ? 12 : 14, weight: .medium))
   }
-  private var status: String {
-    let label =
-      store.cached
+  private var statusTitle: String {
+    store.cached
       ? String(localized: "Saved")
       : store.notice
         ?? (day.data.place.automatic ? String(localized: "Location") : String(localized: "Updated"))
-    return label + " · " + day.data.clock(day.data.updated, day: store.cached)
   }
 }
 

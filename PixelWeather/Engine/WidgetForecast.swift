@@ -80,22 +80,38 @@ struct WidgetForecast: Codable {
   static func matching(
     _ location: WidgetLocation, fix: Place? = nil, shared: Forecast?, cached: Forecast?
   ) -> Forecast? {
-    [shared, cached].compactMap { $0 }.filter { data in
+    let candidates = [shared, cached].compactMap { $0 }.filter { data in
       if let city = location.city {
         return !data.place.automatic && data.place.id == city.id
       }
       return data.place.automatic && (fix.map { data.place.distance(to: $0) <= 5000 } ?? true)
-    }.max { $0.fetched < $1.fetched }
+    }
+    return newest(candidates)
+  }
+
+  // The app may have the newer model while the widget has the newer airport reports.
+  private static func newest(_ candidates: [Forecast]) -> Forecast? {
+    guard var model = candidates.max(by: { $0.fetched < $1.fetched }) else { return nil }
+    for other in candidates where other.place.id == model.place.id {
+      if (other.metarSchedule?.checked ?? 0) > (model.metarSchedule?.checked ?? 0) {
+        model.metarSchedule = other.metarSchedule
+        model.observations = other.observations
+      }
+    }
+    return model
   }
 
   func latest(in cache: URL) -> Forecast? {
-    guard let cached = try? Self.read(from: cache).forecast, cached.place == place,
-      cached.fetched > (forecast?.fetched ?? 0)
+    guard let cached = try? Self.read(from: cache).forecast, cached.place == place
     else { return forecast }
-    return cached
+    return Self.newest([forecast, cached].compactMap { $0 })
   }
 
-  func refreshed(at now: Double, cache: URL, load: (Place) async throws -> Forecast) async
+  func refreshed(
+    at now: Double, cache: URL,
+    updateMETAR: (Forecast) async -> Forecast = WeatherAPI.refreshMETAR,
+    load: (Place) async throws -> Forecast
+  ) async
     -> Forecast?
   {
     guard let place else { return nil }
@@ -103,11 +119,23 @@ struct WidgetForecast: Codable {
     if let previous, now >= previous.fetched, now - previous.fetched < Self.refreshInterval,
       !previous.window(at: now).isEmpty
     {
-      return previous
+      guard previous.metarSchedule != nil, previous.metarDue(at: now, for: .widget) else { return previous }
+      let updated = await updateMETAR(previous)
+      try? Self(place: place, forecast: updated).write(to: cache)
+      return updated
     }
     guard let data = try? await load(place), data.place == place else { return previous }
     try? Self(place: place, forecast: data).write(to: cache)
     return data
+  }
+
+  static func nextReload(for data: Forecast?, at now: Double) -> Double {
+    guard let data else { return now + refreshInterval }
+    let deadline = data.fetched + refreshInterval
+    let modelDue = deadline > now ? deadline : now + 900
+    let next = data.nextRefresh(modelDue: modelDue, at: now, for: .widget)
+    // WidgetKit can defer a reload. Avoid spinning if a fetch failed or a tap reused the cache.
+    return next > now ? next : now + 120
   }
 
   // Precompute hourly changes so a delayed system reload can still advance the forecast.
@@ -116,6 +144,12 @@ struct WidgetForecast: Codable {
       return [(now, nil)]
     }
     var entries: [(time: Double, day: Day?)] = [(now, day)]
+    // Drop expired observations even if WidgetKit defers the next network refresh.
+    while let expiry = entries.last?.day?.nextObservationExpiry,
+      expiry < (day.samples.dropFirst().first?.time ?? last.time + 3600)
+    {
+      entries.append((expiry, Day(data, at: expiry)))
+    }
     for hour in day.samples.dropFirst().prefix(6) {
       entries.append((hour.time, Day(data, at: hour.time)))
     }

@@ -81,10 +81,13 @@ enum Panel: String, Identifiable {
   // Share weather data, never the selection. Opening a different city without
   // a forecast must not evict the last usable forecast or reload every widget.
   private func publish(_ data: Forecast) {
-    if let old = WidgetForecast.shared?.forecast,
-      old.place == data.place, old.fetched >= data.fetched
-    {
-      return
+    if let old = WidgetForecast.shared?.forecast, old.place == data.place {
+      if old.revision >= data.revision { return }
+      // An unchanged check between releases need not wake every widget.
+      if old.fetched == data.fetched, old.observations == data.observations,
+        let prior = old.metarSchedule, let current = data.metarSchedule,
+        current.checked < prior.next, prior.next <= current.next
+      { return }
     }
     do {
       try WidgetForecast(place: data.place, forecast: data).publish()
@@ -142,7 +145,7 @@ enum Panel: String, Identifiable {
     }
     if let old = day?.data.place, !matches(old) { day = nil }
     let candidate = preview ?? saved.first(where: { $0.id == place?.id })?.forecast
-    if let candidate, matches(candidate.place), candidate.fetched > (day?.data.fetched ?? 0),
+    if let candidate, matches(candidate.place), candidate.revision > (day?.data.revision ?? 0),
       let restored = Day(candidate, at: Date.now.timeIntervalSince1970)
     {
       day = restored
@@ -167,10 +170,26 @@ enum Panel: String, Identifiable {
       day = Day(data, at: now)
       cached = true
       nextHour = day?.samples.dropFirst().first?.time ?? (data.hours.last?.time ?? now) + 3600
+    } else if let day, let expiry = day.nextObservationExpiry, now >= expiry {
+      self.day = Day(day.data, at: now)
     }
-    if !loading && now >= nextUpdate && (connected || day == nil) { refresh() }
+    guard !loading, connected || day == nil else { return }
+    if now >= nextUpdate {
+      refresh()
+    } else if let data = day?.data, data.metarDue(at: now) {
+      // A scheduled report must not restart the model clock or request a new GPS fix.
+      loading = true
+      task = Task {
+        let revised = await WeatherAPI.refreshMETAR(data)
+        guard !Task.isCancelled else { return }
+        loading = false
+        day = Day(revised, at: Date.now.timeIntervalSince1970)
+        publish(revised)
+        persist(revised)
+      }
+    }
   }
-  func refresh() {
+  func refresh(forceMETAR: Bool = false) {
     guard chosen != .debug else { return }
     task?.cancel()
     loading = true
@@ -203,7 +222,7 @@ enum Panel: String, Identifiable {
         {
           day = nil
         }
-        let data = try await WeatherAPI.load(place)
+        let data = try await WeatherAPI.load(place, previous: day?.data, forceMETAR: forceMETAR)
         try Task.checkCancellation()
         day = Day(data, at: data.fetched)
         cached = false

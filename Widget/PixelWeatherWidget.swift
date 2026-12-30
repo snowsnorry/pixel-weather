@@ -88,7 +88,7 @@ private struct WeatherProvider: AppIntentTimelineProvider {
     }
 
     // Keep a matching app forecast even after the app switches cities.
-    if let previous = data, previous.fetched > (cached?.fetched ?? 0) {
+    if let previous = data, previous.revision > (cached?.revision ?? 0) {
       try? WidgetForecast(place: previous.place, forecast: previous).write(to: cache)
     }
     if !tapped, var place = target {
@@ -98,7 +98,10 @@ private struct WeatherProvider: AppIntentTimelineProvider {
         place = translated
       }
       let source = WidgetForecast(place: place, forecast: data)
-      data = await source.refreshed(at: start, cache: cache, load: WeatherAPI.load) ?? data
+      let previous = data
+      data = await source.refreshed(at: start, cache: cache) { place in
+        try await WeatherAPI.load(place, previous: previous, client: .widget)
+      } ?? previous
     }
 
     let now = Date.now.timeIntervalSince1970
@@ -117,7 +120,7 @@ private struct WeatherProvider: AppIntentTimelineProvider {
           day: day, from: origin, to: entry.selectedIndex, size: context.displaySize, family: size)
       }
     }
-    let next = max(now + 900, (data?.fetched ?? now) + WidgetForecast.refreshInterval)
+    let next = WidgetForecast.nextReload(for: data, at: now)
     return Timeline(entries: entries, policy: .after(Date(timeIntervalSince1970: next)))
   }
 }

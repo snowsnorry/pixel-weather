@@ -8978,6 +8978,197 @@
         }
       }
     },
+    "Mostly cloudy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostly cloudy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mayormente nublado"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muito nublado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曇り時々晴れ"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Très nuageux"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stark bewölkt"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구름 많음"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çok bulutlu"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大部多云"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大致多雲"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Molto nuvoloso"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "غائم في الغالب"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berawan tebal"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "มีเมฆมาก"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Облачно с прояснениями"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duże zachmurzenie"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhiều mây"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwaarbewolkt"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "अधिकतर बादल"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mestadels molnigt"
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oblačno"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Predominant noros"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kebanyakannya mendung"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mest skyet"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хмарно з проясненнями"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For det meste skyet"
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erősen felhős"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Αυξημένη συννεφιά"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enimmäkseen pilvistä"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pretežno oblačno"
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prevažne oblačno"
+          }
+        }
+      }
+    },
     "Partly cloudy": {
       "extractionState": "manual",
       "localizations": {
@@ -12603,6 +12794,197 @@
           "stringUnit": {
             "state": "translated",
             "value": "Búrka s krúpami"
+          }
+        }
+      }
+    },
+    "To refine current conditions, the app sends an approximate area to the Aviation Weather Center for nearby airport reports.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To refine current conditions, the app sends an approximate area to the Aviation Weather Center for nearby airport reports."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para precisar las condiciones meteorológicas actuales, la app envía una zona aproximada al Aviation Weather Center y consulta los informes de aeropuertos cercanos."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para estimar melhor as condições meteorológicas atuais, o app envia uma área aproximada ao Aviation Weather Center e consulta os boletins de aeroportos próximos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在の天気をより正確に推定するため、おおよその地域を Aviation Weather Center に送信し、近くの空港の観測情報を取得します。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour affiner l’estimation des conditions météo actuelles, l’app envoie une zone approximative à l’Aviation Weather Center afin d’obtenir les relevés des aéroports voisins."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für eine genauere Schätzung des aktuellen Wetters sendet die App die ungefähre Region an das Aviation Weather Center und ruft Meldungen naher Flughäfen ab."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "현재 날씨를 더 정확하게 추정하기 위해 앱에서 대략적인 지역을 Aviation Weather Center에 보내 인근 공항의 관측 정보를 가져옵니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama, güncel hava durumunu daha doğru tahmin etmek için Aviation Weather Center’a yaklaşık bölgeyi göndererek yakındaki havaalanlarından gözlem raporları alır."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为了更准确地估算当前天气状况，应用会将大致区域发送至 Aviation Weather Center，以获取附近机场的观测报告。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為了更準確地估算目前的天氣狀況，App 會將大致區域傳送至 Aviation Weather Center，以取得附近機場的觀測報告。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per stimare meglio le condizioni meteo attuali, l’app invia un’area approssimativa all’Aviation Weather Center per ricevere i bollettini degli aeroporti vicini."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لتحسين تقدير الطقس الحالي، يرسل التطبيق نطاقًا جغرافيًا تقريبيًا إلى Aviation Weather Center للحصول على تقارير المطارات القريبة."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untuk memperkirakan cuaca saat ini dengan lebih akurat, aplikasi mengirimkan perkiraan wilayah ke Aviation Weather Center untuk mendapatkan laporan bandara terdekat."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เพื่อประเมินสภาพอากาศในขณะนี้ให้แม่นยำขึ้น แอปจะส่งพื้นที่โดยประมาณไปยัง Aviation Weather Center เพื่อขอรายงานจากสนามบินใกล้เคียง"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы уточнить текущую погоду, приложение передаёт в Aviation Weather Center примерный район и получает сводки ближайших аэропортов."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aby dokładniej oszacować aktualne warunki pogodowe, aplikacja wysyła przybliżony obszar do Aviation Weather Center i pobiera raporty z pobliskich lotnisk."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Để ước tính chính xác hơn tình hình thời tiết hiện tại, ứng dụng gửi khu vực gần đúng đến Aviation Weather Center để lấy báo cáo từ các sân bay lân cận."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voor een nauwkeurigere schatting van het huidige weer stuurt de app een globaal gebied naar het Aviation Weather Center om meldingen van nabijgelegen luchthavens op te vragen."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "मौजूदा मौसम का बेहतर अनुमान लगाने के लिए ऐप Aviation Weather Center को अनुमानित क्षेत्र भेजकर नज़दीकी हवाई अड्डों की रिपोर्ट लेता है।"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "För att uppskatta det aktuella vädret bättre skickar appen ett ungefärligt område till Aviation Weather Center för att hämta rapporter från närliggande flygplatser."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro přesnější odhad aktuálního počasí aplikace odesílá přibližnou oblast do Aviation Weather Center a získává hlášení z okolních letišť."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru a estima mai precis condițiile meteo actuale, aplicația trimite zona aproximativă către Aviation Weather Center pentru a obține rapoartele aeroporturilor din apropiere."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untuk menganggarkan keadaan cuaca semasa dengan lebih tepat, aplikasi menghantar anggaran kawasan ke Aviation Weather Center bagi mendapatkan laporan lapangan terbang berdekatan."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For at vurdere det aktuelle vejr mere præcist sender appen et omtrentligt område til Aviation Weather Center og henter meldinger fra nærliggende lufthavne."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Щоб уточнити поточну погоду, застосунок передає до Aviation Weather Center приблизний район і отримує зведення найближчих аеропортів."
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For å anslå været mer presist sender appen et omtrentlig område til Aviation Weather Center og henter rapporter fra flyplasser i nærheten."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Az aktuális időjárás pontosabb becsléséhez az app elküldi a hozzávetőleges területet az Aviation Weather Centernek, és lekéri a közeli repülőterek jelentéseit."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Για ακριβέστερη εκτίμηση των τρεχουσών καιρικών συνθηκών, η εφαρμογή στέλνει την περιοχή κατά προσέγγιση στο Aviation Weather Center και λαμβάνει αναφορές από κοντινά αεροδρόμια."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sovellus lähettää likimääräisen alueen Aviation Weather Centerille ja tarkentaa arviota nykyisestä säästä lähialueen lentokenttien havaintojen avulla."
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Za precizniju procjenu trenutačnih vremenskih uvjeta aplikacija šalje približno područje centru Aviation Weather Center i dohvaća izvješća obližnjih zračnih luka."
+          }
+        },
+        "sk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na spresnenie odhadu aktuálneho počasia aplikácia odošle približnú oblasť do Aviation Weather Center a získa hlásenia z okolitých letísk."
           }
         }
       }

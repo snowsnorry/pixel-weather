@@ -421,6 +421,12 @@ private struct EventSources: View {
           ))
         Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
         Link("GeoNames", destination: URL(string: "https://www.geonames.org/")!)
+        Text(
+          String(
+            localized:
+              "To refine current conditions, the app sends an approximate area to the Aviation Weather Center for nearby airport reports."
+          ))
+        Link("Aviation Weather Center", destination: URL(string: "https://aviationweather.gov/")!)
         Text(String(localized: "Credits and licenses")).font(.headline).accessibilityAddTraits(
           .isHeader)
         Text(

@@ -265,9 +265,10 @@ struct Landscape {
         tone[i] = Double(Float(o))
       }
     }
+    let breaks = ease(0.42, 0.65, sto) * ease(0, 0.05, w.clear)
     let shadows = clouds(
       f, &tone, &open, mat, l[8], lx, sto, night, murk, sun: sun, moon: moon, halo: halo,
-      skyOnly: skyOnly)
+      breaks: breaks, skyOnly: skyOnly)
     if let shadows {
       for y in 0..<rows {
         let row = shadows.row(at: unit(y))
@@ -348,6 +349,10 @@ struct Landscape {
       morningMist(f, &tone, materials: mat, light: l[9])
     }
     for disk in disks { tone[disk.index] = disk.tone }
+    // Keep a patch of open sky blue even when the terrain is under a grey cloud deck.
+    let skyColors = breaks > 0
+      ? art.palette(moment: f.moment, weather: Blend(clear: 1), night: night, ice: false).colors
+      : rgb
     for i in tone.indices {
       let m = mat[i]
       let source = offsets.isEmpty ? i : i + Int(offsets[i])
@@ -373,7 +378,9 @@ struct Landscape {
       if !skyOnly && ice && ((1...4).contains(m) || m == 8) {
         pixels[i] = rgb[4 + min(4, Int(v * 1.4 + threshold))]
       } else {
-        pixels[i] = rgb[min(3, k + ((v - Double(k) - 0.06) / 0.88 > threshold ? 1 : 0))]
+        let index = min(3, k + ((v - Double(k) - 0.06) / 0.88 > threshold ? 1 : 0))
+        let gap = breaks > 0 && i < open.count && open[i] && threshold < breaks
+        pixels[i] = (gap ? skyColors : rgb)[index]
       }
     }
     cabin?.lightPorch(grid: grid, pixels: &pixels)
@@ -431,7 +438,7 @@ extension Landscape {
   private func clouds(
     _ f: Frame, _ t: inout [Double], _ open: inout [Bool], _ mat: [UInt8], _ cloud: Double, _ lx: Double,
     _ sto: Double, _ night: Double, _ murk: Double, sun: SkyDisk, moon: SkyDisk, halo: Double,
-    skyOnly: Bool
+    breaks: Double, skyOnly: Bool
   ) -> CloudShadow? {
     let rows = open.count / 276
     let h = f.moment.scene
@@ -523,6 +530,11 @@ extension Landscape {
     }
     shadows?.softenEdges()
     guard sto > 0.01 else { return shadows }
+    // One moving opening through all three layers. The threshold falls to zero
+    // as the last clear fraction closes, leaving fully overcast skies intact.
+    let gap = 0.52 * pow(f.weather.clear, 0.26) * breaks
+    let drift = h * 3 - f.drift * 0.25
+    let depthOffset = f.depthDrift * 0.08 - 2
     for layer in 0..<3 {
       let k = Double(layer)
       let bot = mix(-18 - k * 4, [45, 32, 18][layer] * Double(grid.shore) / 142, sto)
@@ -540,6 +552,9 @@ extension Landscape {
         {
           let i = y * 276 + x
           let v = unit(y)
+          if gap > 0, open[i], fbm((unit(x) + drift) / 21, v / 7 + depthOffset) < gap {
+            continue
+          }
           let o = dark + (fbm(u / 10, v / 4 + k * 5 + depth) - 0.45) * 0.75
             + ease(9, 0, bottom - v) * 0.62
           open[i] = false

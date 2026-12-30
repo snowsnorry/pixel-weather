@@ -348,8 +348,9 @@ private struct ForecastSymbol: View {
         let cloud = 0xfff5dc
         let shade = 0x9fc8d7
         let water = 0x6acfff
-        if sample.kind == .clear || (sample.code == 2 && !night) {
-          let offset = sample.code == 2 ? -1 : 0
+        let breaks = !night && (sample.sky == .partlyCloudy || sample.sky == .mostlyCloudy)
+        if sample.kind == .clear || breaks {
+          let offset = breaks ? -1 : 0
           let center = 8 + offset
           for i in [-1, 1] {
             block(center - 1, center + i * 7 - 1, 2, 2, sun)
@@ -363,7 +364,7 @@ private struct ForecastSymbol: View {
           block(center - 3, center - 3, 6, 6, light)
         }
         guard sample.kind != .clear else { return }
-        let y = sample.kind == .cloud ? (sample.code == 2 && !night ? 6 : 4) : 2
+        let y = sample.kind == .cloud ? (breaks && sample.sky == .partlyCloudy ? 6 : 4) : 2
         block(2, y + 4, 12, 5, shade)
         block(1, y + 5, 14, 3, shade)
         block(1, y + 4, 13, 3, cloud)

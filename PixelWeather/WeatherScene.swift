@@ -359,7 +359,8 @@ private final class Painter {
           with: .color(Color(hex: 0xfefdf8).opacity((0.4 + c * 0.6) * snow)))
       }
     }
-    if w.fog > 0 { fog(&ctx, m.scene, w.fog, shore, height) }
+    let mist = max(w.fog, 0.6 * sat(w.haze))
+    if mist > 0 { fog(&ctx, m.scene, mist, shore, height) }
     Fireflies.draw(grid: grid, frame: frame, time: t, speed: speed, disturbance: water.frogNearHeron ? 0 : water.startle) { x, y, light in
       let core = CGRect(x: Double(x) * cell, y: Double(y) * cell, width: cell, height: cell)
       let style = FillStyle(antialiased: false)

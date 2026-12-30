@@ -48,7 +48,7 @@
         return Sample(
           time: start + Double(hour) * 3600, temperature: temperatures[i],
           code: codes[i], speed: 3.3, direction: 225, precipitation: codes[i] >= 51 ? 1 : 0,
-          cloud: codes[i] == 2 ? 45 : 0, interval: 3600)
+          cloud: codes[i] == 2 ? 45 : codes[i] == 0 ? 0 : 100, interval: 3600)
       }
       let data = Forecast(
         place: city, timezone: zone, updated: start, fetched: start,

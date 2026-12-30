@@ -30,7 +30,7 @@ Each tap animates the landscape for two seconds. The light shifts toward the sel
 
 For **Current location**, open Pixel Weather to grant location access and allow iOS to extend it to widgets. The widget can request a location when iOS refreshes it, even with the app closed. If a fix is temporarily unavailable, **Last location** marks a saved forecast while it still covers the current hour. If access is off, enable it or choose a city in **Edit Widget**. A fixed city needs no location permission.
 
-The widget can fetch a new forecast from Open-Meteo without opening the app. It requests a refresh about every 30 minutes and prepares the next six hourly updates in advance. iOS controls the actual refresh times. Offline, the widget uses the remaining hours of the saved forecast.
+The widget can fetch a new forecast from Open-Meteo without opening the app. It requests a model refresh about every 30 minutes and can request an earlier refresh for a new airport report. It prepares the next six hourly updates in advance. iOS controls the actual refresh times. Offline, the widget uses the remaining hours of the saved forecast.
 
 ## Run the app
 
@@ -45,7 +45,7 @@ The first forecast requires an internet connection. All graphics and data files 
 - **Choose a place.** Tap the city name or the update time. Choose a card or search at the bottom of **Forecast location**. The app remembers this choice. Select **Current location** to follow your position again.
 - **Scrub through the day.** Drag across the timeline. The first bar shows current conditions. The next 23 bars represent full hours in the selected city's time zone. Bar height shows relative temperature, and a checkered pattern indicates precipitation.
 - **Play the forecast.** Tap the play button to animate the timeline. Tap the wind and daylight summary to jump to a solar or lunar event.
-- **Refresh or use the saved forecast.** Tap the circular arrow to refresh. Offline, the app shows the remaining hours of the saved forecast and its timestamp. If the forecast has expired, reconnect and tap **Retry**.
+- **Refresh or use the saved forecast.** Tap the circular arrow to request both the model and METAR immediately. Offline, the app shows the remaining hours of the saved forecast and its timestamp. If the forecast has expired, reconnect and tap **Retry**.
 
 ### Night sky
 
@@ -83,7 +83,19 @@ The [interface catalog](PixelWeather/Localizable.xcstrings) contains weather des
 
 The app rounds device coordinates to the nearest 0.001° before requesting a forecast from [Open-Meteo](https://open-meteo.com/). Apple location services supply the name of your current city. City searches go to the [Open-Meteo geocoding service](https://open-meteo.com/en/docs/geocoding-api), which uses GeoNames data.
 
-The app stores the latest forecast, timestamp, and location in a protected file on the device. The app shares a compressed forecast and its ordered city list with the widget through separate device-only keychain items. These are available after the first unlock and do not sync to iCloud. WidgetKit stores the chosen city or the current location mode for each widget. The widget caches forecasts by location and can reuse a matching forecast from the app. The app stores the selected city and the ordered list of saved cities separately in user preferences. Each card has its own protected forecast cache. Opening the list can request the current position even when a saved city is selected. The app requests location in the foreground. Widgets set to **Current location** can also request it during system updates. While open, the app refreshes about every 15 minutes, at the start of each hour, and when connectivity returns.
+The app, visible city cards and widget request airport observations (METAR) from the [Aviation Weather Center](https://aviationweather.gov/data/api/) on a separate schedule. The request uses a regional bounding box centered on a quarter-degree grid. The device selects reports within 30 km. Only observations less than an hour old affect current conditions. Closer, newer observations carry more weight.
+
+[METARSchedule.swift](PixelWeather/Engine/METARSchedule.swift) infers each station’s usual reporting interval from four hours of routine reports. It adds 30 seconds to the median delivery delay and rounds up to a whole minute. One regional request covers stations due within a minute of each other. A late publication gets one retry after two minutes.
+
+While the app is active, the dashboard and visible city cards also check for special reports (SPECI) every five minutes in all weather. An earlier scheduled release resets the five-minute timer. If a release is expected within a minute after a check would be due, the app waits for that release and makes one request. The same rule applies to overdue checks when returning to the app. Views polling the same region can share a response for up to a minute unless a scheduled release has come due since the request started. SPECI can change current conditions without shifting the learned station schedule.
+
+The widget follows the station schedule without the extra five-minute checks. Its fallback interval is 15 minutes when the pattern is unclear or one hour when no nearby stations report, subject to the widget’s own forecast refresh. On network errors, the app and widget retry after two minutes, then every 15 minutes, keeping valid cached observations until they expire.
+
+[METAR.swift](PixelWeather/Engine/METAR.swift) adjusts current temperature, wind speed and direction, visibility and cloud cover independently. Missing fields leave the corresponding model values in place. The app considers upper cloud layers when airports report few clouds. Nearby stations must agree before the app switches between rain, snow, fog and dry conditions. Reported precipitation intensity controls the animation. Precipitation totals in millimeters remain model estimates.
+
+The dashboard shows **Open-Meteo + METAR** when a report changes current conditions. Tap either source to open its website. Unadjusted conditions and future hours show **Open-Meteo** alone. Dry skies use continuous cloud cover, with **Mostly cloudy** from 60% to below 98% and **Overcast** from 98%. Conditions can vary across a city.
+
+The app stores the latest forecast, timestamp, and location in a protected file on the device. The app shares a compressed forecast and its ordered city list with the widget through separate device-only keychain items. These are available after the first unlock and do not sync to iCloud. WidgetKit stores the chosen city or the current location mode for each widget. The widget caches forecasts by location and can reuse a matching forecast from the app. The app stores the selected city and the ordered list of saved cities separately in user preferences. Each card has its own protected forecast cache. Opening the list can request the current position even when a saved city is selected. The app requests location in the foreground. Widgets set to **Current location** can also request it during system updates. While open, the app refreshes Open-Meteo about every 15 minutes, at the start of each hour, and when connectivity returns.
 
 ## Project structure
 
