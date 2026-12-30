@@ -1,7 +1,9 @@
 import Foundation
+import OSLog
 
 /// A nearby airport's observation. All numeric values use the model's metric units.
 struct METAR: Codable, Equatable {
+  static let log = Logger(subsystem: "com.olegphilippov.PixelWeather", category: "METAR")
   private static let lifetime = 3600.0
   private static let radius = 30_000.0
   let time: Double
@@ -11,6 +13,11 @@ struct METAR: Codable, Equatable {
   var visibilityMinimum: Bool?
   var weather: Weather?
   var expires: Double { time + Self.lifetime }
+  func isUsable(at now: Double) -> Bool {
+    time <= now && now < expires && proximity > 0
+      && (cover != nil || temperature != nil || speed != nil || direction != nil
+        || visibility != nil || weather != nil)
+  }
 
   // Send a coarse region to the Aviation Weather Center. Filter by actual distance locally.
   static func bounds(for place: Place) -> String {
@@ -69,13 +76,17 @@ struct METAR: Codable, Equatable {
         clear: cover == "CAVOK" || covers.contains("CAVOK"))
       latest[id] = observation
     }
-    let observations = latest.values.filter {
-      $0.cover != nil || $0.temperature != nil || $0.speed != nil || $0.direction != nil
-        || $0.visibility != nil || $0.weather != nil
-    }.sorted { $0.proximity > $1.proximity }
+    let observations = latest.values.filter { $0.isUsable(at: now) }
+      .sorted { $0.proximity > $1.proximity }
+    if reports.isEmpty {
+      log.notice("Empty regional response")
+    } else if observations.isEmpty {
+      log.info("No usable measurements within 30 km and one hour")
+    }
     return Batch(
       observations: observations,
-      schedule: history.schedule(at: now, hasObservations: !observations.isEmpty))
+      schedule: history.schedule(at: now, hasObservations: !observations.isEmpty),
+      emptyResponse: reports.isEmpty)
   }
 
   struct Weather: Codable, Equatable {
@@ -146,7 +157,7 @@ struct METAR: Codable, Equatable {
 
   static func corrected(_ sample: Sample, using reports: [Self], at now: Double) -> Sample {
     let nearby = reports.compactMap { report -> Weighted? in
-      guard report.time <= now, now < report.expires else { return nil }
+      guard report.isUsable(at: now) else { return nil }
       let weight = report.proximity * ease(lifetime, 0, now - report.time)
       return weight > 0 ? Weighted(report: report, weight: weight) : nil
     }

@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 extension METAR {
   enum Client { case app, widget }
@@ -6,13 +7,37 @@ extension METAR {
   struct Schedule: Codable {
     let checked, next: Double
     var failed = false
+    // Optional for forecasts saved before foreground retries were introduced.
+    var quickRetryAt: Double?
+    static let retryDelay = 5.0
 
     static let mergeWindow = 60.0
+
+    static func after(_ batch: Batch?, previous: Self?, at now: Double) -> Self {
+      if let batch {
+        guard batch.emptyResponse else { return batch.schedule }
+        // An empty regional response must not erase a known upcoming release.
+        let next = previous.flatMap { $0.next > now ? $0.next : nil } ?? batch.schedule.next
+        let retry = previous?.quickRetryAt == nil ? now + retryDelay : nil
+        return Self(checked: batch.schedule.checked, next: next, quickRetryAt: retry)
+      }
+
+      // Only a foreground client gets the extra attempt before normal backoff.
+      if let previous, previous.failed {
+        let quick = previous.quickRetryAt != nil && now < previous.next
+        let delay = quick ? 120.0 : 900.0
+        METAR.log.error("Repeated failure, retry in \(Int(delay)) seconds")
+        return Self(checked: now, next: now + delay, failed: true)
+      }
+      return Self(checked: now, next: now + 120, failed: true, quickRetryAt: now + retryDelay)
+    }
 
     // Keep the learned release time in the shared cache. Only the foreground
     // app polls between releases, and a nearby release wins over an early poll.
     func deadline(for client: Client, at now: Double) -> Double {
-      guard client == .app, !failed else { return next }
+      guard client == .app else { return next }
+      if let quickRetryAt { return min(quickRetryAt, next) }
+      if failed { return next }
       // On resume, an overdue check can also coincide with an imminent release.
       let poll = max(now, checked + 5 * 60)
       return next <= poll + Self.mergeWindow ? next : poll
@@ -29,6 +54,7 @@ extension METAR {
   struct Batch {
     let observations: [METAR]
     let schedule: Schedule
+    var emptyResponse = false
   }
 
   /// Learn each airport's routine UTC reporting phase and delivery lag from the

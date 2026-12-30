@@ -49,6 +49,12 @@ private struct WeatherHome: View {
       store.select(location.city)
     }
     .onChange(of: phase, initial: true) { store.setActive(phase == .active) }
+    .task(id: store.day?.data.metarSchedule?.quickRetryAt) {
+      guard let retry = store.day?.data.metarSchedule?.quickRetryAt else { return }
+      let delay = max(0, retry - Date.now.timeIntervalSince1970)
+      do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+      store.tick()
+    }
     .task {
       while !Task.isCancelled {
         do { try await Task.sleep(for: .seconds(15)) } catch { return }
@@ -283,7 +289,7 @@ private struct Dashboard: View {
   }
   private func controls(_ sample: Sample, _ p: Palette, width: CGFloat) -> some View {
     VStack(spacing: 12) {
-      if !debug { source(p, metar: pos == 0 && sample.usesMETAR, width: width) }
+      if !debug { source(p, metar: day.showsMETAR(at: pos), width: width) }
       HStack(spacing: 9) {
         Button {
           glide?.cancel()

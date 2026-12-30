@@ -1,4 +1,5 @@
 import Network
+import OSLog
 import SwiftUI
 import WidgetKit
 
@@ -69,7 +70,7 @@ enum Panel: String, Identifiable {
         let restored = online && !self.connected
         self.connected = online
         if !online && self.chosen != .debug { self.cached = true }
-        if restored && self.active { self.refresh() }
+        if restored && self.active { self.refresh(checkMissingMETAR: true) }
       }
     }
     monitor.start(queue: DispatchQueue(label: "Weather.network"))
@@ -154,16 +155,16 @@ enum Panel: String, Identifiable {
       persist(candidate)
     }
     if let day { publish(day.data) }
-    refresh()
+    refresh(checkMissingMETAR: true)
   }
   func setActive(_ value: Bool) {
     active = value
     if value {
       if cached && !loading { nextUpdate = 0 }
-      tick()
+      tick(checkMissingMETAR: true)
     }
   }
-  func tick() {
+  func tick(checkMissingMETAR: Bool = false) {
     guard active, chosen != .debug else { return }
     let now = Date.now.timeIntervalSince1970
     if now >= nextHour, let data = day?.data {
@@ -175,8 +176,8 @@ enum Panel: String, Identifiable {
     }
     guard !loading, connected || day == nil else { return }
     if now >= nextUpdate {
-      refresh()
-    } else if let data = day?.data, data.metarDue(at: now) {
+      refresh(checkMissingMETAR: checkMissingMETAR)
+    } else if let data = day?.data, data.metarDue(at: now, onOpen: checkMissingMETAR) {
       // A scheduled report must not restart the model clock or request a new GPS fix.
       loading = true
       task = Task {
@@ -189,7 +190,7 @@ enum Panel: String, Identifiable {
       }
     }
   }
-  func refresh(forceMETAR: Bool = false) {
+  func refresh(forceMETAR: Bool = false, checkMissingMETAR: Bool = false) {
     guard chosen != .debug else { return }
     task?.cancel()
     loading = true
@@ -222,7 +223,8 @@ enum Panel: String, Identifiable {
         {
           day = nil
         }
-        let data = try await WeatherAPI.load(place, previous: day?.data, forceMETAR: forceMETAR)
+        let data = try await WeatherAPI.load(
+          place, previous: day?.data, forceMETAR: forceMETAR, onOpen: checkMissingMETAR)
         try Task.checkCancellation()
         day = Day(data, at: data.fetched)
         cached = false
@@ -247,6 +249,15 @@ enum Panel: String, Identifiable {
     }
   }
   private func persist(_ data: Forecast) {
+    if let current = day?.samples.first {
+      if current.usesMETAR {
+        METAR.log.info("Observations changed current conditions")
+      } else if data.hasUsableMETAR(at: current.time) {
+        METAR.log.info("Observations available but no correction applied")
+      } else {
+        METAR.log.info("No usable observation for current conditions")
+      }
+    }
     do {
       try FileManager.default.createDirectory(
         at: file.deletingLastPathComponent(), withIntermediateDirectories: true)

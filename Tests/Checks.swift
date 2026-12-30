@@ -45,6 +45,7 @@ struct Example: Decodable {
     try await checkWidgetForecast()
     try checkCloudCover()
     try checkMETAR()
+    try checkMETARRecovery()
     try await checkReportSchedule()
     try checkHours()
     try checkDebugScene()
@@ -1451,6 +1452,64 @@ private func checkReportSchedule() async throws {
   precondition(model.metarSchedule?.next == due + 1020)
   precondition(!model.metarDue(at: due + 420))
   print("Verified five-minute polls, merged station releases, SPECI, retries and independent widget refresh")
+}
+
+private func checkMETARRecovery() throws {
+  let place = Place(name: "Rotterdam", latitude: 51.9225, longitude: 4.47917)
+  let now = 1767269700.0
+  let bytes = try Data(contentsOf: URL(fileURLWithPath: "Tests/Reference/forecast.json"))
+  let model = try WeatherAPI.decode(bytes, place: place, now: now)
+  let report = METAR(time: now - 60, proximity: 1, temperature: model.current.temperature + 1)
+  let good = METAR.Batch(
+    observations: [report], schedule: .init(checked: now, next: now + 1200))
+  func empty(_ time: Double) throws -> METAR.Batch {
+    try METAR.decode(Data("[]".utf8), near: place, now: time)
+  }
+  var forecast = model
+  forecast.recordMETAR(good, at: now)
+  forecast.recordMETAR(try empty(now + 1), at: now + 1)
+  precondition(forecast.observations == [report] && forecast.window(at: now + 1)[0].usesMETAR)
+  precondition(!forecast.metarDue(at: now + 5) && forecast.metarDue(at: now + 6))
+  precondition(!forecast.metarDue(at: now + 6, for: .widget))
+  let saved = try JSONDecoder().decode(Forecast.self, from: JSONEncoder().encode(forecast))
+  precondition(saved.hasUsableMETAR(at: now + 6) && saved.metarDue(at: now + 6))
+  precondition(Day(saved, at: now + 6)!.showsMETAR(at: 0))
+  precondition(saved.metarSchedule?.next == good.schedule.next)
+  forecast.recordMETAR(try empty(now + 6), at: now + 6)
+  precondition(forecast.nextRefresh(modelDue: now + 900, at: now + 6) == now + 306)
+  precondition(!forecast.hasUsableMETAR(at: report.expires))
+  forecast.recordMETAR(try empty(report.expires), at: report.expires)
+  precondition(forecast.observations?.isEmpty == true)
+  precondition(!forecast.window(at: report.expires)[0].usesMETAR)
+  precondition(forecast.metarDue(at: report.expires + 1, onOpen: true))
+  precondition(!forecast.metarDue(at: report.expires + 1))
+
+  var failed = model
+  failed.recordMETAR(nil, at: now)
+  precondition(!failed.hasUsableMETAR(at: now))
+  precondition(failed.nextRefresh(modelDue: now + 900, at: now) == now + 5)
+  precondition(WidgetForecast.nextReload(for: failed, at: now) == now + 120)
+  failed.recordMETAR(nil, at: now + 5)
+  precondition(!failed.metarDue(at: now + 10) && failed.metarDue(at: now + 125))
+  failed.recordMETAR(nil, at: now + 125)
+  precondition(!failed.metarDue(at: now + 126) && failed.metarDue(at: now + 1025))
+  precondition(failed.metarDue(at: now + 126, onOpen: true))
+  precondition(!failed.metarDue(at: now + 126, for: .widget, onOpen: true))
+  failed.recordMETAR(good, at: now + 130)
+  precondition(failed.hasUsableMETAR(at: now + 130) && failed.metarSchedule?.failed == false)
+  failed.recordMETAR(nil, at: now + 131)
+  precondition(failed.metarDue(at: now + 136) && failed.window(at: now + 136)[0].usesMETAR)
+  var same = model
+  let identical = METAR(time: now, proximity: 1, temperature: model.current.temperature)
+  same.recordMETAR(.init(observations: [identical], schedule: good.schedule), at: now)
+  precondition(same.hasUsableMETAR(at: now) && !same.window(at: now)[0].usesMETAR)
+  let matchingDay = Day(same, at: now)!
+  precondition(matchingDay.showsMETAR(at: 0))
+  precondition(!matchingDay.showsMETAR(at: 0.1) && !matchingDay.showsMETAR(at: 1))
+  precondition(!Day(same, at: identical.expires)!.showsMETAR(at: 0))
+  precondition(!Day(model, at: now)!.showsMETAR(at: 0))
+  precondition(!same.metarDue(at: now + 1, onOpen: true))
+  print("Verified METAR cache retention, expiry, quick retry, backoff and attribution")
 }
 
 private func checkMETAR() throws {

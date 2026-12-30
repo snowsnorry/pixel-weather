@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import OSLog
 
 struct Place: Codable, Equatable, Identifiable {
   let name: String, latitude: Double, longitude: Double
@@ -129,7 +130,11 @@ struct Forecast: Codable {
   var metarSchedule: METAR.Schedule?
   // Sharing a newer observation must not postpone the model's own refresh.
   var revision: Double { max(fetched, metarSchedule?.checked ?? 0) }
-  func metarDue(at now: Double, for client: METAR.Client = .app) -> Bool {
+  func hasUsableMETAR(at now: Double) -> Bool {
+    observations?.contains { $0.isUsable(at: now) } == true
+  }
+  func metarDue(at now: Double, for client: METAR.Client = .app, onOpen: Bool = false) -> Bool {
+    if onOpen && client == .app && !hasUsableMETAR(at: now) { return true }
     guard let schedule = metarSchedule else { return true }
     return now >= schedule.deadline(for: client, at: now) || now < schedule.checked
   }
@@ -137,13 +142,19 @@ struct Forecast: Codable {
     min(modelDue, metarSchedule?.deadline(for: client, at: now) ?? modelDue)
   }
   mutating func recordMETAR(_ batch: METAR.Batch?, at now: Double) {
-    if let batch {
-      observations = batch.observations
-      metarSchedule = batch.schedule
+    let previous = metarSchedule
+    let incoming = batch?.observations.filter { $0.isUsable(at: now) } ?? []
+    if !incoming.isEmpty {
+      observations = incoming
     } else {
-      // Keep still-valid observations on a transport error. Back off after one short retry.
-      let delay = metarSchedule?.failed == true ? 900.0 : 120.0
-      metarSchedule = METAR.Schedule(checked: now, next: now + delay, failed: true)
+      observations = observations?.filter { $0.isUsable(at: now) }
+      if observations?.isEmpty == false {
+        METAR.log.info("Keeping unexpired cached observations")
+      }
+    }
+    metarSchedule = METAR.Schedule.after(batch, previous: previous, at: now)
+    if metarSchedule?.quickRetryAt != nil {
+      METAR.log.info("Scheduling a foreground retry in five seconds")
     }
   }
   var zone: TimeZone { TimeZone(identifier: timezone) ?? .gmt }
@@ -195,6 +206,9 @@ struct Day {
   let data: Forecast, samples: [Sample], sky: Astronomy, frozen: Bool
   let daylight: [SkyEvent]
   var last: Double { Double(samples.count - 1) }
+  func showsMETAR(at position: Double) -> Bool {
+    position == 0 && data.hasUsableMETAR(at: samples[0].time)
+  }
   var nextObservationExpiry: Double? {
     data.observations?.map(\.expires).filter { $0 > samples[0].time }.min()
   }
@@ -272,6 +286,9 @@ struct Day {
 }
 
 enum WeatherAPI {
+  private struct HTTPFailure: Error {
+    let status: Int
+  }
   private static func get(_ url: String, _ params: [String: String], timeout: Double = 12)
     async throws -> Data
   {
@@ -286,10 +303,9 @@ enum WeatherAPI {
       url: parts.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
     request.setValue("PixelWeather (iOS)", forHTTPHeaderField: "User-Agent")
     let (data, response) = try await URLSession.shared.data(for: request)
-    if (response as? HTTPURLResponse)?.statusCode == 204 { return Data() }
-    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-      throw URLError(.badServerResponse)
-    }
+    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    if http.statusCode == 204 { return Data() }
+    guard http.statusCode == 200 else { throw HTTPFailure(status: http.statusCode) }
     return data
   }
   private struct City: Decodable {
@@ -343,11 +359,19 @@ enum WeatherAPI {
         schedule?.canReuseRequest(started: request.start, at: start) ?? true
       { return await request.task.value }
       let request = Task<Response?, Never> {
-        guard let bytes = try? await WeatherAPI.get(
-          "https://aviationweather.gov/api/data/metar",
-          ["format": "json", "bbox": bounds, "hours": "4"], timeout: 4)
-        else { return nil }
-        return Response(start: start, received: Date.now.timeIntervalSince1970, bytes: bytes)
+        do {
+          let bytes = try await WeatherAPI.get(
+            "https://aviationweather.gov/api/data/metar",
+            ["format": "json", "bbox": bounds, "hours": "4"], timeout: 8)
+          return Response(start: start, received: Date.now.timeIntervalSince1970, bytes: bytes)
+        } catch let error as HTTPFailure {
+          METAR.log.error("HTTP status \(error.status)")
+        } catch let error as URLError where error.code == .timedOut {
+          METAR.log.error("Request timed out (8 seconds)")
+        } catch {
+          METAR.log.error("Transport error code \((error as NSError).code)")
+        }
+        return nil
       }
       running[bounds] = (start, request)
       let response = await request.value
@@ -365,19 +389,27 @@ enum WeatherAPI {
     guard let response = await reports.fetch(METAR.bounds(for: place), schedule: schedule)
     else { return nil }
     let bytes = response.bytes
-    return try? METAR.decode(
-      bytes.isEmpty ? Data("[]".utf8) : bytes, near: place, now: response.received)
+    do {
+      return try METAR.decode(
+        bytes.isEmpty ? Data("[]".utf8) : bytes, near: place, now: response.received)
+    } catch {
+      METAR.log.error("Could not decode regional response")
+      return nil
+    }
   }
 
   static func refreshMETAR(_ forecast: Forecast) async -> Forecast {
-    let batch = await requestMETAR(for: forecast.place, schedule: forecast.metarSchedule)
+    let hasReports = forecast.hasUsableMETAR(at: Date.now.timeIntervalSince1970)
+    let batch = await requestMETAR(
+      for: forecast.place, schedule: hasReports ? forecast.metarSchedule : nil)
     var result = forecast
     result.recordMETAR(batch, at: Date.now.timeIntervalSince1970)
     return result
   }
 
   static func load(
-    _ place: Place, previous: Forecast? = nil, forceMETAR: Bool = false, client: METAR.Client = .app
+    _ place: Place, previous: Forecast? = nil, forceMETAR: Bool = false, client: METAR.Client = .app,
+    onOpen: Bool = false
   )
     async throws -> Forecast
   {
@@ -388,8 +420,9 @@ enum WeatherAPI {
       return old
     }
     let now = Date.now.timeIntervalSince1970
-    let due = forceMETAR || (prior?.metarDue(at: now, for: client) ?? true)
-    let schedule = forceMETAR ? nil : prior?.metarSchedule
+    let due = forceMETAR || (prior?.metarDue(at: now, for: client, onOpen: onOpen) ?? true)
+    if !due { METAR.log.debug("Using stored observations until the next check") }
+    let schedule = !forceMETAR && prior?.hasUsableMETAR(at: now) == true ? prior?.metarSchedule : nil
     async let reports = due ? requestMETAR(for: place, schedule: schedule) : nil
     let fields =
       "temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,precipitation,cloud_cover"

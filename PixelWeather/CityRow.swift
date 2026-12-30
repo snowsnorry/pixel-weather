@@ -30,7 +30,8 @@ struct CityRow: View {
         date = .now
         let now = date.timeIntervalSince1970
         let next = card.forecast.map { $0.nextRefresh(modelDue: $0.fetched + 900, at: now) }
-        let interval = card.failed ? 120 : card.needsAccess ? 900 : max(15, (next ?? now) - now)
+        let minimum = card.forecast?.metarSchedule?.quickRetryAt == nil ? 15.0 : 1.0
+        let interval = card.failed ? 120 : card.needsAccess ? 900 : max(minimum, (next ?? now) - now)
         do { try await Task.sleep(for: .seconds(interval)) } catch { return }
       }
     }
