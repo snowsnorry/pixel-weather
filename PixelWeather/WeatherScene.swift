@@ -54,6 +54,15 @@ struct WeatherScene: View {
       ) { tick in
         canvas(time: reduced ? 0 : tick.date.timeIntervalSinceReferenceDate)
       }
+      .overlay {
+        if lake != nil {
+          GeometryReader { area in
+            LinearGradient(colors: [base.opacity(0), base], startPoint: .top, endPoint: .bottom)
+              .frame(height: area.size.width * 64 / 688)
+              .frame(maxHeight: .infinity, alignment: .bottom)
+          }.allowsHitTesting(false)
+        }
+      }
     }
   }
 
@@ -65,11 +74,18 @@ struct WeatherScene: View {
         height: Int(ceil(size.height / pixel)), header: Int(ceil(headerHeight / pixel)))
       let scale = size.width / 688
       ctx.scaleBy(x: scale, y: scale)
+      painter.transition.update(
+        frame, at: time, animated: lake != nil && debug == nil && !seeking && time > 0)
+      var scene = painter.transition.displayed(at: time) ?? frame
       let pose =
         lake?.sample(
-          frame: frame, time: time, seeking: seeking, paused: paused || phase != .active,
-          debug: debug, flash: painter.previousFlash) ?? LakePose.resting(frame)
-      painter.draw(&ctx, frame, base, time, grid, stillMotion: stillMotion, pose: pose)
+          frame: scene, time: time, seeking: seeking, paused: paused || phase != .active,
+          debug: debug, flash: painter.previousFlash,
+          transitioning: painter.transition.moving(at: time)) ?? LakePose.resting(scene)
+      // Keep the boat afloat or the ice solid until the occupants reach land.
+      scene.frozen = pose.plan.frozen
+      painter.draw(&ctx, scene, lake == nil || still ? base : nil, time, grid,
+        stillMotion: stillMotion, pose: pose)
       if let debug {
         pose.inspect(&ctx, grid: grid, debug: debug, seeking: seeking, reduced: reduced)
       }
@@ -159,6 +175,7 @@ struct WidgetMotion {
 // Each view owns a clock and the previous terrain pass. Particle motion runs
 // independently of the slower reflection and lighting updates.
 private final class Painter {
+  var transition = WeatherTransition()
   private(set) var motion = SceneMotion()
   private var printTime = -1.0
   private var landscape: Landscape?
@@ -180,7 +197,7 @@ private final class Painter {
     (self.random(), self.random(), self.random(), self.random())
   }
   func draw(
-    _ ctx: inout GraphicsContext, _ frame: Frame, _ base: Color, _ time: Double, _ grid: SceneGrid,
+    _ ctx: inout GraphicsContext, _ frame: Frame, _ base: Color?, _ time: Double, _ grid: SceneGrid,
     stillMotion: SceneMotion? = nil, pose snapshot: LakePose? = nil, singleResolution: Bool = false
   ) {
     let pose = snapshot ?? LakePose.resting(frame)
@@ -266,12 +283,12 @@ private final class Painter {
     }
     let water = pose.waterPose
     if let age = water.jumpAge {
-      SceneEvent(age: age, frame: frame, seed: water.seed)?.draw(
+      SceneEvent(age: age, frame: water.initialFrame ?? frame, seed: water.seed)?.draw(
         grid: grid, sky: visible, plot: eventPixel)
     }
     let skyEvent = pose.skyPose
     if let skyEvent, skyEvent.action == .meteor {
-      SceneEvent(age: skyEvent.age, frame: frame, seed: skyEvent.seed, meteor: true)?.draw(
+      SceneEvent(age: skyEvent.age, frame: skyEvent.initialFrame ?? frame, seed: skyEvent.seed, meteor: true)?.draw(
         grid: grid, sky: visible, plot: eventPixel)
     }
     var chimney = ctx
@@ -281,9 +298,9 @@ private final class Painter {
       heat: pose.stokingFire ? 1 : Cabin.heat(at: frame.temperature))
     let roof = pose.detail?.pose(pose.plan) ?? pose
     if roof.action == .roof {
-      var birdFrame = frame
+      var birdFrame = roof.initialFrame ?? frame
       birdFrame.gust = motion.gust
-      RoofBird.draw(age: roof.age, frame: birdFrame, seed: roof.seed, grid: grid, plot: eventPixel)
+      RoofBird(seed: roof.seed).draw(age: roof.age, frame: birdFrame, grid: grid, plot: eventPixel)
     }
     if pose.duckPose != nil && reeds.isEmpty {
       reeds = landscape.foregroundReeds(terrainGust)
@@ -301,19 +318,20 @@ private final class Painter {
     }
     if let skyEvent, skyEvent.action == .witch {
       WitchSprite.fly(
-        age: skyEvent.age, seed: skyEvent.seed, frame: frame, landscape: landscape, plot: fine)
+        age: skyEvent.age, seed: skyEvent.seed, frame: skyEvent.initialFrame ?? frame,
+        landscape: landscape, plot: fine)
     }
     landscape.summitFire(frame: frame, motion: motion) { x, y, ink, opacity in
       square(x, y, cell, ink, opacity)
     }
     // In a 276-column widget transition, composite each occupied square
     // once. Four separate quarter-opacity fills would leak the background.
-    var samples = [Int: (r: Int, g: Int, b: Int, count: Int)]()
+    // Keep only the top color where a hand covers a handle or a line meets the float.
+    var samples = [Int: SIMD4<Int>]()
     func fisher(_ x: Int, _ y: Int, _ hex: Int, _ opacity: Double) {
       guard singleResolution else { return fine(x, y, hex, opacity) }
       let index = y / 2 * 276 + x / 2
-      let c = samples[index] ?? (0, 0, 0, 0)
-      samples[index] = (c.r + (hex >> 16), c.g + ((hex >> 8) & 255), c.b + (hex & 255), c.count + 1)
+      samples[index, default: SIMD4(repeating: -1)][2 * (y % 2) + x % 2] = hex
     }
     cabin?.drawShadow(grid: grid, plot: fine)
     pose.drawShore(
@@ -325,9 +343,16 @@ private final class Painter {
     ) { x, y, hex, opacity in
       square(x, y, cell, hex, opacity)
     }
-    for (index, c) in samples {
-      let hex = ((c.r / c.count) << 16) | ((c.g / c.count) << 8) | (c.b / c.count)
-      square(index % 276, index / 276, cell, hex, Double(c.count) / 4)
+    for (index, colors) in samples {
+      var r = 0, g = 0, b = 0, count = 0
+      for i in 0..<4 where colors[i] >= 0 {
+        r += colors[i] >> 16
+        g += (colors[i] >> 8) & 255
+        b += colors[i] & 255
+        count += 1
+      }
+      let hex = ((r / count) << 16) | ((g / count) << 8) | (b / count)
+      square(index % 276, index / 276, cell, hex, Double(count) / 4)
     }
     pose.drawCat(grid: grid, dark: frame.lamp > 0.5, plot: fine)
     if w.drops > 0 {
@@ -373,7 +398,7 @@ private final class Painter {
       ctx.fill(Path(core), with: .color(Color(hex: 0xffed83).opacity(light)), style: style)
     }
     if let skyEvent, skyEvent.action == .flock || skyEvent.action == .migration,
-       let flock = Flock(age: skyEvent.age, frame: frame, seed: skyEvent.seed,
+       let flock = Flock(age: skyEvent.age, frame: skyEvent.initialFrame ?? frame, seed: skyEvent.seed,
                          migration: skyEvent.action == .migration) {
       var path = Path()
       flock.draw(grid: grid, sun: sun) { x, y, wing in
@@ -386,6 +411,7 @@ private final class Painter {
       }
       ctx.fill(path, with: .color(Color(hex: 0x193849).opacity(flock.opacity)))
     }
+    guard let base else { return }
     ctx.fill(
       Path(CGRect(x: 0, y: height - 64, width: 688, height: 64)),
       with: .linearGradient(

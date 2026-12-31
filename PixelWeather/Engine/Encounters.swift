@@ -64,6 +64,7 @@ extension LakePose {
   }
 
   var catLocation: CatLocation {
+    if let relocation { return relocation.cat }
     let home = plan.catX
     switch action {
     case .window where !plan.sill:

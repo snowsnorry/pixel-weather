@@ -17,15 +17,17 @@ extension LakePose {
   var arrivalGap: Double { 0.45 + 0.44 * hashCell(seed, 140) }
   var spillTime: Double { feederBirds > 1 ? 8.25 + arrivalGap : .infinity }
 
-  func seasonalDetails(grid: SceneGrid, stamp: Stamp, pixel: Plot) {
+  func seasonalDetails(grid: SceneGrid, stamp: Stamp, fine: Plot, pixel: Plot) {
     if plan.season == .winter {
       let tray = grid.shore - 5
-      stamp(["TTTTT", "..B..", "..B..", "..B.."], 230, tray + 3, true)
+      FisherSprite.feeder.drawFine(center: 461, bottom: 2 * tray + 7, plot: fine)
       if action == .feeder && age >= 4 {
-        if age < spillTime { pixel(230, tray - 1, 0xf2bd50, 1) }
+        if age < spillTime {
+          for x in [459, 461, 462] { fine(x, 2 * tray - 1, 0xf2bd50, 1) }
+        }
         let since = age - spillTime
         if (0..<2.6).contains(since) {
-          pixel(234, tray - 1 + Int(4 * sat(since / 0.4)), 0xe59a2c, 1)
+          fine(468, 2 * tray - 1 + Int(8 * sat(since / 0.4)), 0xe59a2c, 1)
         }
         for i in 0..<feederBirds {
           let t = age - Double(i) * arrivalGap

@@ -530,32 +530,32 @@ extension Landscape {
     }
     shadows?.softenEdges()
     guard sto > 0.01 else { return shadows }
-    // One moving opening through all three layers. The threshold falls to zero
-    // as the last clear fraction closes, leaving fully overcast skies intact.
-    let gap = 0.52 * pow(f.weather.clear, 0.26) * breaks
-    let drift = h * 3 - f.drift * 0.25
-    let depthOffset = f.depthDrift * 0.08 - 2
+    // Let clear sky reach up from the horizon. Lift the lower deck at its
+    // thinnest points and the middle deck half as far, keeping the top intact.
+    let maxLift = 17 * breaks * ease(0, 0.12, f.weather.clear)
+    var lift = [Double](repeating: 0, count: 276)
     for layer in 0..<3 {
       let k = Double(layer)
       let bot = mix(-18 - k * 4, [45, 32, 18][layer] * Double(grid.shore) / 142, sto)
       let dark = [1.0, 0.62, 0.22][layer] + f.weather.snow * 0.35 * (1 - night)
       let offset = h * (3 + k * 3) - f.drift * (0.25 + k * 0.1)
       let depth = f.depthDrift * (0.08 + k * 0.025)
+      // Move the shading at the same slow pace as the broad contours.
+      let contourDepth = depth * 0.25
       for x in 0..<276 {
         let u = unit(x) + offset
         let q = u / [7.2, 10.5, 14][layer] + k * 1.7
         let belly = sqrt(abs(sin(q + sin(q * 0.37) * 1.2))) * (3 + k * 1.2)
+        let profile = noise(u / 20, 2 + k + contourDepth)
+        if layer == 0 { lift[x] = maxLift * ease(0.6, 0.05, profile) }
         let bottom =
-          bot + belly + (noise(u / 20, 2 + k + depth * 0.25) - 0.5) * 12
+          bot - lift[x] * (1 - 0.5 * k) + belly + (profile - 0.5) * 12
           + (noise(u / 1.8, 8 + k + depth) - 0.5) * 1.6
         for y in 0..<min(rows, max(0, Int(ceil(bottom * 2)))) where skyOnly || mat[y * 276 + x] == 0
         {
           let i = y * 276 + x
           let v = unit(y)
-          if gap > 0, open[i], fbm((unit(x) + drift) / 21, v / 7 + depthOffset) < gap {
-            continue
-          }
-          let o = dark + (fbm(u / 10, v / 4 + k * 5 + depth) - 0.45) * 0.75
+          let o = dark + (fbm(u / 10, v / 4 + k * 5 + contourDepth) - 0.45) * 0.75
             + ease(9, 0, bottom - v) * 0.62
           open[i] = false
           t[i] = Double(Float(mix(t[i], o, ease(0, 0.3, sto) * (1 - 0.7 * night))))

@@ -4,6 +4,7 @@ import Foundation
 struct LakeTime: Equatable {
   let season: LakeSeason
   let place: Int
+  let automatic: Bool
   let instant: Double
   let offset: Int
   let liveUntil: Double?
@@ -11,6 +12,7 @@ struct LakeTime: Equatable {
 
   init(place: Place, instant: Double, offset: Int, liveUntil: Double?, month: Int, walpurgis: Bool) {
     season = LakeSeason(month: month, latitude: place.latitude)
+    automatic = place.automatic
     self.walpurgis = walpurgis
     self.place =
       Int((place.latitude * 1000).rounded()) &* 360_001
@@ -24,6 +26,11 @@ struct LakeTime: Equatable {
     var time = instant
     if let now, let liveUntil { time = min(liveUntil, max(instant, now)) }
     return time + Double(offset)
+  }
+
+  func sameView(as other: LakeTime) -> Bool {
+    self == other || (liveUntil != nil && other.liveUntil != nil
+      && (place == other.place || (automatic && other.automatic)))
   }
 }
 
@@ -183,7 +190,7 @@ enum LakeAction: String, CaseIterable {
     case .cat: 3.8
     case .fish: LakePose.changesSpot(seed) ? 13 : 3.85
     case .dragonfly: LakePose.flyPass(seed) + 3.2
-    case .roof: 15.2 + 1.6 * hashCell(seed, 93)
+    case .roof: RoofBird(seed: seed).duration
     case .flock: Flock.duration(seed: seed)
     case .window: 5 + 1.8 * hashCell(seed, 178)
     case .perch: HeronTrip(seed: seed).duration
@@ -237,14 +244,52 @@ struct LakeActivity: Equatable {
   let seed: Int
   var age = 0.0
   var frogOnRight = false
+  var initialFrame: Frame?
+  var takeoff: Double?
 
   func pose(_ plan: LakePlan) -> LakePose {
-    LakePose(plan: plan, action: action, seed: seed, age: age, frogOnRight: frogOnRight)
+    LakePose(plan: plan, action: action, seed: seed, age: age, frogOnRight: frogOnRight,
+      initialFrame: initialFrame)
   }
 
-  mutating func advance(_ dt: Double, plan: LakePlan, frame: Frame) -> Bool {
-    age += dt
-    return age < action.duration(seed: seed, plan: plan) && action.available(plan, frame)
+  mutating func advance(_ dt: Double, plan: LakePlan, leaving: Bool = false) -> Bool {
+    // Keep families together. Adult flocks can lift off once they have landed.
+    if leaving && action == .mallards && takeoff == nil {
+      takeoff = max(age, MallardFlock(seed: seed).fliesIn ? 5 : 0)
+    }
+    let hurry = leaving && action == .ducks && !LakePose.broodEncounter.contains(age)
+    age += dt * (hurry ? 2.5 : 1)
+    return age < action.duration(seed: seed, plan: plan)
+  }
+}
+
+/// Between encounters the cat can walk to the cabin and the heron can
+/// leave the reeds. Neither starts another encounter on the way home.
+struct LakeRelocation: Equatable {
+  let from, to: LakePlan
+  var age = 0.0
+  init?(from: LakePlan, to: LakePlan) {
+    guard from.catX != to.catX || from.heron != to.heron else { return nil }
+    self.from = from
+    self.to = to
+  }
+
+  var duration: Double { from.heron != to.heron ? 5.2 : walk + 0.6 }
+  private var walk: Double { Double(abs((from.catX ?? 208) - (to.catX ?? 208))) / 10 }
+  var cat: LakePose.CatLocation {
+    let t = age - (from.catX == nil ? 0.45 : 0)
+    if t < 0 { return from.sill && age < 0.15 ? .sill : .inside }
+    if t < walk {
+      let x = mix(Double(from.catX ?? 208), Double(to.catX ?? 208), t / walk)
+      return .path(Int(x.rounded()))
+    }
+    if let x = to.catX { return .path(x) }
+    return to.sill && (from.sill || t >= walk + 0.4) ? .sill : .inside
+  }
+
+  var walking: Bool {
+    let t = age - (from.catX == nil ? 0.45 : 0)
+    return t >= 0 && t < walk
   }
 }
 
@@ -267,6 +312,10 @@ struct LakePose: Equatable {
   var crossing: LakeActivity?
   var sky: LakeActivity?
   var detail: LakeActivity?
+  var initialFrame: Frame?
+  var relocation: LakeRelocation?
+
+  var occupied: Bool { action != nil || crossing != nil || sky != nil || detail != nil }
 
   var duckPose: LakePose? { action?.isCrossing == true ? self : crossing?.pose(plan) }
   var skyPose: LakePose? { action?.inSky == true ? self : sky?.pose(plan) }
@@ -466,7 +515,11 @@ struct LakePose: Equatable {
       if flushedHeron && age >= logs.home {
         return age < logs.heronLanding ? "Heron returns" : "Back in the shallows"
       }
-      return age < 4 ? "Walk to woodpile" : doorTime >= 3.9 ? "Split logs" : "Bring wood home"
+      if age < Woodcutting.arrival { return "Walk to woodpile" }
+      if age >= logs.leave { return age < logs.home ? "Bring wood home" : "Tend the fire" }
+      let log = logs.log(at: age)
+      if age < log.start + 0.8 { return "Set the log" }
+      return age < log.split ? "Split logs" : "Gather firewood"
     case .perch: return heronTrip.status(at: age)
     case .jetty where age >= 3:
       if !pounce { return "Landing → ignored" }
@@ -495,6 +548,9 @@ final class LakeSession {
   private var lastAction: LakeAction?
   private var quietUntil = [Int: Double]()
   private var visitorAfter = 0.0
+  private var woodAfter = 0.0
+  private var roofAfter = 0.0
+  private var lastRoofBehavior: RoofBird.Behavior?
   private var meteorAfter = 0.0
   private var witchAfter = 0.0
   private var nextStart = 0.0
@@ -502,16 +558,17 @@ final class LakeSession {
 
   func sample(
     frame: Frame, time: Double, seeking: Bool = false, paused: Bool = false,
-    debug: LakeControls? = nil, flash: Lightning? = nil
+    debug: LakeControls? = nil, flash: Lightning? = nil, transitioning: Bool = false
   ) -> LakePose {
     var frame = frame
     if debug?.rainAhead == true { frame.incomingWeather = true }
     let forced = debug?.action
     let now = time + Date.timeIntervalBetween1970AndReferenceDate
-    let plan = LakePlan(
+    let proposed = LakePlan(
       frame, now: now,
       showHeron: forced == .fish || forced == .dragonfly || forced == .perch || forced == .frog
         || forced == .wood || forced == .ducks)
+    var plan = proposed
     guard time > 0, !seeking else {
       wetSeconds = 0
       holeSeconds = 0
@@ -526,29 +583,39 @@ final class LakeSession {
     let delta = paused || change < 0 || change > 0.5 ? 0 : min(change, 0.1)
     let old = controls
     controls = debug
-    let moved =
-      frame.lakeTime != previous
-      && !(frame.lakeTime?.liveUntil != nil && previous?.liveUntil != nil
-        && frame.lakeTime?.place == previous?.place)
+    let moved = frame.lakeTime != previous
+      && !(previous.map { frame.lakeTime?.sameView(as: $0) == true } ?? false)
     previous = frame.lakeTime
     let reset =
       moved || old?.restart != debug?.restart || old?.seed != debug?.seed
       || old?.action != forced
-    if !frame.frozen || reset {
+    // Weather gates admissions. An actor already on screen owns its route
+    // and supporting cast through the last step, even across a forecast update.
+    if !reset, forced == nil, var current = pose {
+      if !transitioning && !current.occupied && current.relocation == nil {
+        current.relocation = LakeRelocation(from: current.plan, to: proposed)
+        if current.relocation == nil { current.plan = proposed }
+      }
+      plan = current.plan
+      pose = current
+    }
+    if !plan.frozen || reset {
       tracks = nil
       holeSeconds = 0
     }
-    if frame.frozen || reset { wetSeconds = 0 }
-    if frame.weather.drops > 0.12 && !frame.frozen { wetSeconds = 6 }
+    if plan.frozen || reset { wetSeconds = 0 }
+    if frame.weather.drops > 0.12 && !plan.frozen { wetSeconds = 6 }
     if forced == .bath || wetSeconds > 0 || pose?.action == .bath && !reset {
       frame.recentRain = true
     }
     let blocked = forced.map { !$0.available(plan, frame) } ?? false
-    // A turn retraces the same route. Ice, a seek and a new city invalidate it.
-    if var trip = pose, trip.action == .rowing, !reset, !frame.frozen {
+    // A turn retraces the same route. Keep the water open until the boat docks.
+    if var trip = pose, trip.action == .rowing, !reset, !plan.frozen {
       trip.plan = plan
       // A late warning must not replace the homeward journey or the meeting on the jetty.
-      if !LakeAction.rowing.available(plan, frame), !trip.earlyReturn, trip.routeAge < 22 {
+      if !LakeAction.rowing.available(proposed, frame), !trip.earlyReturn, trip.routeAge < 22,
+        FishingTrip(seed: trip.seed).bite(at: trip.age - 14) == nil
+      {
         trip.earlyReturn = true
         // At the fishing spot leave time to reel in before taking up the oar.
         let duration = LakeAction.rowing.duration(seed: trip.seed)
@@ -563,7 +630,7 @@ final class LakeSession {
       }
       pose = trip
     }
-    if pose == nil || reset || (frame.frozen && pose?.action == .rowing) || pose?.plan != plan
+    if pose == nil || reset || (plan.frozen && pose?.action == .rowing) || pose?.plan != plan
       || (pose?.blocked != blocked && pose?.action != .rowing)
     {
       visit = debug?.seed ?? Int.random(in: 1...1_000_000)
@@ -574,6 +641,9 @@ final class LakeSession {
       meteorAfter = 0
       witchAfter = 0
       visitorAfter = 0
+      woodAfter = 0
+      roofAfter = 0
+      lastRoofBehavior = nil
       lastAction = nil
       if forced == nil, let trip = LakePose.outing(frame, plan: plan, now: now, seed: visit) {
         index = 1
@@ -599,27 +669,57 @@ final class LakeSession {
     }
     if frame.weather.drops <= 0.12 { wetSeconds = max(0, wetSeconds - dt) }
     elapsed += dt
+    if var move = current.relocation {
+      move.age += dt
+      if move.age >= move.duration {
+        current.plan = move.to
+        current.relocation = nil
+      } else {
+        current.relocation = move
+      }
+      return store(current)
+    }
     current.remaining -= dt
     current.age += dt
-    if current.crossing?.advance(dt, plan: plan, frame: frame) == false {
+    if let action = current.action, action == .pierFishing || action == .iceFishing,
+      !action.available(proposed, frame), !current.earlyReturn
+    {
+      // Skip only the stationary wait. Keep the cast, reeling and walk home.
+      let hold = action == .pierFishing ? 9.0 : 10.0
+      let cast = action == .pierFishing ? 6.7 : LakePose.drillingTime
+      let trip = FishingTrip(seed: current.seed)
+      let end = hold + trip.extra
+      if current.age >= hold && current.age < end && trip.bite(at: current.age - cast) == nil {
+        current.remaining -= end - current.age
+        current.age = end
+        current.earlyReturn = true
+      }
+    }
+    let leaving = current.crossing.map { !$0.action.available(proposed, frame) } ?? false
+    if current.crossing?.advance(dt, plan: plan, leaving: leaving) == false {
       current.crossing = nil
-    } else if current.dives, let flock = current.crossing, flock.action == .mallards,
+    } else if let flock = current.crossing, flock.action == .mallards,
       flock.age >= current.mallardRoute.duration
     {
       current.crossing = nil
     }
-    if current.sky?.advance(dt, plan: plan, frame: frame) == false {
+    if current.sky?.advance(dt, plan: plan) == false {
       if current.sky?.action == .meteor { meteorAfter = elapsed + 45 }
       if current.sky?.action == .witch {
         witchAfter = elapsed + (frame.lakeTime?.walpurgis == true ? 30 : 120)
       }
       current.sky = nil
     }
-    if current.detail?.advance(dt, plan: plan, frame: frame) == false, let detail = current.detail {
+    if current.detail?.advance(dt, plan: plan) == false, let detail = current.detail {
+      if detail.action == .roof {
+        let bird = RoofBird(seed: detail.seed)
+        roofAfter = elapsed + bird.cooldown
+        lastRoofBehavior = bird.behavior
+      }
       rememberSplash(detail.pose(plan))
       current.detail = nil
     }
-    if frame.frozen {
+    if plan.frozen {
       // The hole outlasts the walk home, even if a new trail replaces the footprints.
       holeSeconds = current.drilledHole ? 15 : max(0, holeSeconds - dt)
       if current.action == .iceFishing || current.action == .snowSlide || current.action == .fox {
@@ -633,12 +733,10 @@ final class LakeSession {
       current.remaining = 0
       return store(current)
     }
-    if let action = current.action, action != .rowing, !action.available(plan, frame) {
-      current.remaining = 0
-    }
+    let settling = transitioning || plan != proposed
     // Only an observed flash can start a storm reaction. Wait through the
     // normal quiet interval before listening for the next one.
-    if forced == nil && current.action == nil && LakeAction.thunder.available(plan, frame) {
+    if forced == nil && !settling && !current.occupied && LakeAction.thunder.available(plan, frame) {
       if dt > 0 && flash != nil && (index == 0 || current.remaining <= 0) {
         index += 1
         let seed = visit + index * 7919
@@ -654,12 +752,17 @@ final class LakeSession {
       // A background gesture should not lead straight into a second fishing trip.
       lastAction = ended
       if ended.visitor { visitorAfter = elapsed + 65 }
+      if ended == .wood { woodAfter = elapsed + Woodcutting(seed: current.seed).cooldown }
       rememberSplash(current)
       if forced != nil || ended == .thunder {
         return store(LakePose(plan: plan, remaining: 7 + 6 * hashCell(current.seed, 7)))
       }
       current = LakePose(
         plan: plan, crossing: current.crossing, sky: current.sky, detail: current.detail)
+    }
+    if settling {
+      if current.action == nil { current.remaining = max(0, nextStart - elapsed) }
+      return store(current)
     }
     if forced != nil {
       guard current.remaining <= 0.000001 else { return store(current) }
@@ -681,6 +784,7 @@ final class LakeSession {
       func candidates(visitors: Bool) -> [LakeActivity] {
         LakeAction.allCases.compactMap { candidate in
           guard candidate.visitor == visitors, candidate.available(plan, frame) else { return nil }
+          if candidate == .wood && elapsed < woodAfter { return nil }
           if candidate == .witch {
             let chance = frame.lakeTime?.walpurgis == true ? 1.0 : frame.phase == 4 ? 0.25 : 0.05
             if elapsed < witchAfter || hashCell(roll, 232) >= chance { return nil }
@@ -689,12 +793,17 @@ final class LakeSession {
           // Try one alternate encounter before dropping a blocked jump. The same
           // seed drives the landing, the heron, the fisher and the quiet patch.
           var id = roll
+          if candidate == .roof {
+            guard elapsed >= roofAfter else { return nil }
+            // Pick the behavior before checking whether the whole visit fits.
+            while RoofBird(seed: id).behavior == lastRoofBehavior { id += 1 }
+          }
           if let ducks = current.duckPose, !ducks.clearsJump(candidate, seed: id) { id += 1 }
           guard current.admits(candidate, seed: id) else { return nil }
           if candidate == .fish || candidate == .dragonfly || candidate == .ripples {
             if elapsed < quietUntil[SceneEvent.landing(id) / 40, default: 0] { return nil }
           }
-          return LakeActivity(action: candidate, seed: id)
+          return LakeActivity(action: candidate, seed: id, initialFrame: frame)
         }
       }
       var options = candidates(visitors: guest)
@@ -733,7 +842,7 @@ final class LakeSession {
       LakePose(
         plan: plan, action: action, seed: seed, remaining: action.duration(seed: seed, plan: plan),
         crossing: current.crossing,
-        sky: current.sky, detail: current.detail))
+        sky: current.sky, detail: current.detail, initialFrame: frame))
   }
 
   private func rehearsal(_ action: LakeAction, seed: Int, plan: LakePlan) -> LakePose {
@@ -832,16 +941,18 @@ extension LakePose {
       return times.map { $0 < 2.4 ? $0 : $0 + Self.frogDelay(seed) }
     case .wood:
       let logs = Woodcutting(seed: seed)
-      var times = [2, 4.3] + (0..<logs.count).map { logs.hit($0) + 0.12 }
-        + [logs.home - 2, logs.home + 0.5]
+      var times = [2, Woodcutting.arrival + 0.4, logs[0].first - 0.45]
+      for i in 0..<logs.count {
+        let log = logs[i]
+        times += (0..<log.blows).map { log.hit($0) + 0.12 }
+      }
+      times += [logs.leave - 0.5, logs.home - 2, logs.home + 0.5]
       if flushedHeron {
         times += [logs.alarm + 0.5, logs.heronLaunch + 0.4,
                   logs.heronLanding - 2, logs.heronLanding - 0.4, logs.heronLanding + 0.2]
       }
       return times.sorted()
-    case .roof:
-      let hops = RoofBird.hops(seed)
-      return [4, 7.5, 8.4] + (0..<hops).map { RoofBird.hop(seed, $0) + 7.34 } + [11, 14]
+    case .roof: return RoofBird(seed: seed).stops
     case .rowing:
       outbound = [3, 5.5, 6.1, 10, 14.4]
       start = 14

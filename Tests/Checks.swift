@@ -783,7 +783,7 @@ private func checkRoofBird() {
   for grid in [SceneGrid(), SceneGrid(height: 422, header: 110)] {
     func pixels(_ time: Double, _ frame: Frame = sunny, seed: Int = 12) -> Set<Int> {
       var result = Set<Int>()
-      RoofBird.draw(age: time, frame: frame, seed: seed, grid: grid) { x, y, _, opacity in
+      RoofBird(seed: seed).draw(age: time, frame: frame, grid: grid) { x, y, _, opacity in
         precondition((0..<276).contains(x) && y >= grid.header && y < grid.shore)
         let i = (y - grid.extraSky) * 276 + x
         precondition(terrain[i] != 8 && terrain[i] != 7 && (0...1).contains(opacity))
@@ -791,8 +791,9 @@ private func checkRoofBird() {
       }
       return result
     }
-    let landing = 7.2
-    let departure = landing + 4 + 1.6 * hashCell(12, 93)
+    let curious = RoofBird(seed: 12)
+    let landing = curious.approach
+    let departure = landing + curious.stay
     precondition(pixels(landing - 3.6).contains { (120...135).contains($0 % 276) })
     precondition(pixels(departure + 2).contains { (215...230).contains($0 % 276) })
     let perched = pixels(landing + 0.5)
@@ -801,9 +802,11 @@ private func checkRoofBird() {
     var gusty = sunny
     gusty.gust = Gust(cycles: 0.55, wind: 5)
     precondition(pixels(landing + 0.5, gusty) == base)
+    let glide = landing * 0.6
+    precondition(pixels(glide, gusty).max()! / 276 < pixels(glide).max()! / 276)
     precondition(perched != pixels(landing + 1.2))
     precondition(perched == pixels(landing + 1.9))
-    precondition(pixels(landing + RoofBird.hop(12, 0) + 0.14).max()! / 276 < 115)
+    precondition(pixels(landing + curious.hop(0) + 0.14).max()! / 276 < 115)
     precondition(Set(perched.map { $0 + 2 }) == pixels(landing + 3))
     precondition(pixels(0).isEmpty && pixels(departure + 4.1).isEmpty)
     var windy = sunny, wet = sunny
@@ -812,24 +815,54 @@ private func checkRoofBird() {
     for off in [windy, wet, day.frame(at: 0)] {
       precondition(pixels(landing, off).isEmpty)
     }
-    for seed in 0..<12 {
-      var minX = 276, maxX = 0
-      for tick in 0..<540 {
+    var routes = Set<Int>()
+    var behaviors = Set<RoofBird.Behavior>()
+    for seed in 0..<128 {
+      let visit = RoofBird(seed: seed)
+      behaviors.insert(visit.behavior)
+      func onRoof(_ time: Double) -> Set<Int> { pixels(visit.approach + time, seed: seed) }
+      let contact = onRoof(0)
+      if visit.behavior != .flyby {
+        precondition(contact.count == 3 && contact.allSatisfy { terrain[$0 + 276] == 8 })
+      }
+      switch visit.behavior {
+      case .rest:
+        precondition((10...20).contains(visit.stay))
+        precondition(onRoof(0.4) != pixels(visit.stops[2], seed: seed))
+      case .hurry: precondition(visit.stay < 1)
+      case .peek:
+        precondition(onRoof(2.9).contains(115 * 276 + 186))
+        precondition(onRoof(visit.stay - 0.3).contains(115 * 276 + 187))
+      case .preen:
+        precondition(Set([0.4, 1.5, 2.3, 3.8].map(onRoof)).count == 4)
+      case .flyby: precondition(!contact.isEmpty && visit.stay == 0)
+      case .curious: precondition((1...2).contains(visit.hops))
+      }
+      var first: Int?, last: Int?
+      var previous: (Int, Int)?
+      for tick in 0...Int(ceil(visit.duration * 30)) {
         let time = Double(tick) / 30
         let bird = pixels(time, seed: seed)
         guard !bird.isEmpty else { continue }
         let columns = bird.map { $0 % 276 }
         precondition(bird.count <= 4 && columns.max()! - columns.min()! <= 2)
         precondition(bird.max()! / 276 - bird.min()! / 276 <= 1)
-        for i in bird {
-          minX = min(minX, i % 276)
-          maxX = max(maxX, i % 276)
+        let x = (columns.min()! + columns.max()!) / 2
+        let y = bird.max()! / 276
+        if visit.behavior == .flyby { precondition(y < 115) }
+        if let previous {
+          precondition(abs(x - previous.0) <= 3 && abs(y - previous.1) <= 3)
         }
+        previous = (x, y)
+        if first == nil { first = visit.fromRight ? columns.max() : columns.min() }
+        last = visit.toRight ? columns.max() : columns.min()
       }
-      precondition(minX == 0 && maxX == 275)
+      precondition(first == (visit.fromRight ? 275 : 0) && last == (visit.toRight ? 275 : 0))
+      routes.insert(first! * 276 + last!)
     }
+    precondition(routes.count == 4 && behaviors == Set(RoofBird.Behavior.allCases))
   }
-  print("Verified roof landings, head turn, hop, chimney clearance and quiet weather")
+  print("Verified six sparrow behaviors, four routes, gusts, roof and chimney clearance")
 }
 
 private func checkSceneEvents() {
@@ -1725,6 +1758,24 @@ private func checkCloudCover() throws {
   }
   let broken = openings(90)
   precondition(broken > 0 && broken < openings(75) && openings(100) == 0)
+
+  // Wind along the viewing axis should reshape the lower edge without
+  // punching isolated patches of clear sky through the deck above it.
+  let portrait = Landscape(grid: SceneGrid(height: 422, header: 110))
+  scene.season = .winter
+  scene.conditions = .init(kind: .cloud, cloud: 90)
+  var afternoon = scene.makeDay().frame(at: 14)
+  var edges = Set<[Int]>()
+  for depth in [-24.0, -12, 0, 12, 24] {
+    afternoon.depthDrift = depth
+    let sky = portrait.render(afternoon).sky
+    let edge = (0..<276).map { x in
+      (0..<portrait.grid.shore).first { y in sky[y * 276 + x] } ?? portrait.grid.shore
+    }
+    precondition(edge.allSatisfy { $0 >= portrait.grid.header })
+    edges.insert(edge)
+  }
+  precondition(edges.count > 1)
   print("Verified METAR weighting, layers, fallback, expiry, sky labels and breaks in the clouds")
 }
 

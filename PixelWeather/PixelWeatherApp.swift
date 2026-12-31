@@ -10,7 +10,8 @@ private struct WeatherHome: View {
   var body: some View {
     Group {
       if let day = store.day {
-        Dashboard(store: store, day: day).id(day.data.place.id)
+        // A more precise GPS fix in the same city must not replace the live scene.
+        Dashboard(store: store, day: day).id(day.data.place.automatic ? "current" : day.data.place.id)
       } else {
         ZStack {
           Color(hex: 0xffd5aa).ignoresSafeArea()
@@ -103,6 +104,7 @@ private struct Dashboard: View {
                 Image(systemName: "chevron.down").font(.system(size: w * 0.027, weight: .bold))
               }
               Text(sample.label(frame.moment)).font(.system(size: w * 0.038))
+                .contentTransition(.opacity)
             }.lineLimit(1).minimumScaleFactor(0.65).frame(
               maxWidth: .infinity, minHeight: 44, alignment: .topLeading
             ).contentShape(Rectangle())
@@ -162,6 +164,9 @@ private struct Dashboard: View {
         }
       }
       .background(palette.base.ignoresSafeArea())
+      .animation(
+        reduced || debug || seeking ? nil : .easeInOut(duration: WeatherTransition.duration),
+        value: day.samples.first)
       .preferredColorScheme(.dark)
     }
     .onChange(of: day.samples.first?.time, initial: true) {
@@ -284,7 +289,7 @@ private struct Dashboard: View {
       Image(systemName: "sunset")
       Text(eventTime(.set))
       Spacer(minLength: 2)
-      Text(sample.windLabel(locale: locale))
+      Text(sample.windLabel(locale: locale)).contentTransition(.opacity)
     }
   }
   private func controls(_ sample: Sample, _ p: Palette, width: CGFloat) -> some View {
@@ -317,7 +322,7 @@ private struct Dashboard: View {
                   Image(systemName: "sunset")
                   Text(eventTime(.set))
                 }
-                Text(sample.windLabel(locale: locale))
+                Text(sample.windLabel(locale: locale)).contentTransition(.opacity)
               }.font(.system(size: 13, weight: .medium)).frame(maxWidth: .infinity)
             }
             Image(systemName: "chevron.forward").font(.caption.bold())
@@ -406,6 +411,11 @@ private struct Dashboard: View {
 }
 
 private struct HourScale: View {
+  private struct Bar: Hashable {
+    let temperature: Double
+    let wet: Bool
+  }
+
   let day: Day, frame: Frame, palette: Palette, pos: Double, event: SkyEvent?, stale: Bool,
     spoken: String,
     seek: (Double) -> Void
@@ -462,9 +472,13 @@ private struct HourScale: View {
             }
           }
         }
+        .id(day.samples.map { Bar(temperature: $0.temperature, wet: $0.wet) })
+        .transition(.opacity)
         WeatherMark(
           kind: sample.kind, night: frame.moment.night, phase: day.sky.phase, color: palette.light
         )
+        .id(sample.kind)
+        .transition(.opacity)
         .frame(width: w * 0.07, height: w * 0.07).shadow(color: .ink, radius: 1, y: 1).position(
           x: x, y: w * 0.101)
         Text(label).font(.system(size: w * 0.035, weight: .medium)).monospacedDigit()

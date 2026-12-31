@@ -46,9 +46,48 @@ struct FisherSprite {
     "...ccrr...", "..crrrrd..", ".rrrrrrho.", "...s#shhoj", "...sshpooj", ".....nojnp",
     "....oojppn", "...ojnnpp.", "..oj.p..p.", ".ss.np..p.", "....p...p.", "...##..##.",
   ])
-  static let chop = FisherSprite(rows: head + [
+  static let axeLift = FisherSprite(rows: head + [
     "s.voov..", "sjp#ojv.", ".ojjojv.", "..pppp..", "..pnp#..",
   ] + boots)
+  static let chop = FisherSprite(rows: head.dropLast() + [
+    "s.ssshh.", "sjvoov..", ".jp#ojv.", ".ojjojv.", "..pppp..", "..pnp#..",
+  ] + boots)
+  static let choppingBlock = FisherSprite(rows: [
+    ".tttt.", "btwwtb", "BbbBbB", "BB#BB#",
+  ])
+  static let log = FisherSprite(rows: ["twt", "btB", "btB", "BbB"])
+  static let splitLog = FisherSprite(rows: ["wt", "tb", "bB"])
+  static let firewood = FisherSprite(rows: [".twtb.", ".bBBB.", "twbttb", "bBBbBB"])
+
+  // The top of each handle meets the outstretched hand in the loaded walk.
+  static let bucket = FisherSprite(rows: [
+    "..MM..", ".m..m.", "MLLLLM", "mtbbbm", ".tbbB.", ".BBBB.",
+  ])
+  static let tippedBucket = FisherSprite(rows: [
+    ".Lttbb", ".LmBBb", "mL.BBB", ".LbtbB", ".LBBB.",
+  ])
+  static let wateringCan = FisherSprite(rows: [
+    ".....MM..", "....m..m.", "LM..LLLLM", ".Mm.MmaaM", "..MmMaamM", "....MMMMM",
+  ])
+  static let pouringCan = FisherSprite(rows: [
+    ".....MM..", "....m..mL", "....mLLLM", "LM..LaamM", ".MmMMaaM.", "...MMMM..",
+  ])
+  static let lamp = FisherSprite(rows: [
+    ".mM.", "m..M", "BbbB", "BywB", "BywB", ".BB.",
+  ])
+  static let unlitLamp = FisherSprite(rows: [
+    ".mM.", "m..M", "BbbB", "BmMB", "BMMB", ".BB.",
+  ])
+  static let tackleBox = FisherSprite(rows: [
+    "..mmm..", ".M...M.", "ttttttb", "bbLbbbB", "BBBBBBB",
+  ])
+  static let feeder = FisherSprite(rows: [
+    "tttttttttt", ".bbbbbbbB.", "....bB....", "....bB....",
+    "....bB....", "....bB....", "....bB....", "...BbbB...",
+  ])
+  static let catchOnLine = FisherSprite(rows: [".#.", "mAa", ".La", ".a.", "a.m"])
+  static let catchInHand = FisherSprite(rows: ["..am.m", "#ALaa.", ".a...m"])
+  static let float = FisherSprite(rows: [".f", "ff", "ww", ".M"])
   static let pier = FisherSprite(rows: head + [
     "..voojv.", ".sp#ojv.", ".ssojjv.", "..npppn.", ".pp..pp.", ".p...p..", "##..##..",
   ])
@@ -100,9 +139,16 @@ struct FisherSprite {
   }
 
   func draw(x: Int, feet: Int, right: Bool, dark: Bool, winter: Bool, plot: LakePose.Plot) {
+    drawFine(center: 2 * x, bottom: 2 * feet + 1, right: right, dark: dark, winter: winter, plot: plot)
+  }
+
+  func drawFine(
+    center: Int, bottom: Int, right: Bool = false, dark: Bool = false, winter: Bool = false,
+    plot: LakePose.Plot
+  ) {
     let width = rows[0].utf8.count
-    let left = 2 * x - width / 2
-    let top = 2 * (feet + 1) - rows.count
+    let left = center - width / 2
+    let top = bottom + 1 - rows.count
     for (j, row) in rows.enumerated() {
       for (i, mark) in row.utf8.enumerated() where mark != UInt8(ascii: ".") {
         let color: Int
@@ -117,6 +163,17 @@ struct FisherSprite {
         case UInt8(ascii: "o"): color = dark ? 0xffad48 : 0xff993a
         case UInt8(ascii: "p"): color = 0x1b2b3e
         case UInt8(ascii: "n"): color = dark ? 0x506075 : 0x345268
+        case UInt8(ascii: "w"): color = 0xffdc92
+        case UInt8(ascii: "t"): color = 0xe7a15c
+        case UInt8(ascii: "b"): color = 0x9a5031
+        case UInt8(ascii: "B"): color = 0x542c26
+        case UInt8(ascii: "M"): color = 0x354854
+        case UInt8(ascii: "m"): color = 0x829eaa
+        case UInt8(ascii: "L"): color = 0xd5e5dd
+        case UInt8(ascii: "a"): color = 0x357971
+        case UInt8(ascii: "A"): color = 0x8be4dd
+        case UInt8(ascii: "f"): color = 0xff5530
+        case UInt8(ascii: "y"): color = 0xfffbc3
         default: color = 0x101827
         }
         plot(left + (right ? width - 1 - i : i), top + j, color, 1)

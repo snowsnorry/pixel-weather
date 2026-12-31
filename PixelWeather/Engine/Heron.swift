@@ -128,6 +128,12 @@ enum Heron {
 
 extension LakePose {
   func drawHeron(grid: SceneGrid, pixel: Plot) {
+    if let move = relocation, move.from.heron != move.to.heron {
+      drawHeronFlight(
+        out: move.from.heron ? move.age - 1.3 : .infinity,
+        back: move.to.heron ? 4.5 - move.age : .infinity, grid: grid, pixel: pixel)
+      return
+    }
     guard plan.heron else { return }
     let foot = Heron.water(grid)
     if action == .perch {

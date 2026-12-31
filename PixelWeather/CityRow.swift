@@ -68,6 +68,7 @@ private struct CityLabel: View {
   let running: Bool
   let scene: DebugScene?
   @Environment(\.locale) private var locale
+  @Environment(\.accessibilityReduceMotion) private var reduced
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .title2) private var nameSize = 21.6
   @ScaledMetric(relativeTo: .subheadline) private var detailSize = 15.5
@@ -114,6 +115,7 @@ private struct CityLabel: View {
       if let day, let frame, let sample {
         row {
           Text(sample.label(frame.moment))
+            .contentTransition(.opacity)
             .frame(maxWidth: .infinity, alignment: .leading)
           if scene == nil, let range = day.data.temperatureRange(at: now) {
             HStack(spacing: 8) {
@@ -142,6 +144,9 @@ private struct CityLabel: View {
     }
     .font(.system(size: detailSize))
     .foregroundStyle(light)
+    .animation(
+      reduced || !running || scene != nil ? nil : .easeInOut(duration: WeatherTransition.duration),
+      value: sample)
     .shadow(color: .ink.opacity(0.75), radius: 2, y: 1)
     .padding(.horizontal, 16).padding(.vertical, 12)
     .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
@@ -171,8 +176,11 @@ struct CardScene: View {
     let image: CGImage
     let field: StarField?
     let sky: [Bool]
+    let frame: Frame
+    let time: Double
   }
   @State private var rendered: Rendered?
+  @State private var transition = WeatherTransition()
   @State private var origin = Date.now
 
   private static let neutral: Frame = {
@@ -213,9 +221,9 @@ struct CardScene: View {
             .saturation(frame == nil ? 0.25 : 1)
         }
       }
-      if let frame, frame.weather.drops + frame.weather.flakes > 0 {
+      if let rendered, rendered.frame.weather.drops + rendered.frame.weather.flakes > 0 {
         TimelineView(.animation(minimumInterval: 1 / 12, paused: !moving)) { tick in
-          particles(frame, time: moving ? tick.date.timeIntervalSince(origin) : 0)
+          particles(rendered, time: moving ? tick.date.timeIntervalSince(origin) : 0)
         }
       }
     }
@@ -224,51 +232,62 @@ struct CardScene: View {
       id: RenderKey(frame: frame, skyOnly: skyOnly, running: running, moving: moving)
     ) {
       guard running else { return }
-      var sky = frame ?? Self.neutral
+      let target = frame ?? Self.neutral
+      transition.update(target, at: Date.now.timeIntervalSince(origin), animated: moving && skyOnly)
       var field: StarField?
       repeat {
+        let time = moving ? Date.now.timeIntervalSince(origin) : 0
+        let blending = transition.moving(at: time)
+        var sky = transition.displayed(at: time) ?? target
         let wind = max(-6, min(6, sky.wind))
-        sky.drift = moving ? Date.now.timeIntervalSince(origin) * wind : 0
-        let result = await Self.render(sky, skyOnly: skyOnly, field: field)
+        // A wind correction changes the velocity of the clouds, not their position.
+        if moving, let rendered {
+          sky.drift = rendered.frame.drift + max(0, time - rendered.time) * wind
+        }
+        let result = await Self.render(sky, time: time, skyOnly: skyOnly, field: field)
         guard !Task.isCancelled else { return }
-        field = result.field
+        field = blending ? nil : result.field
         rendered = result
         // Cloud movement is much slower than precipitation. Keep the two clocks separate.
-        guard moving, abs(wind) > 0.1, !sky.moment.night || sky.weather.clear < 1 else { return }
-        let interval = max(skyOnly ? 0.25 : 0.75, 1 / abs(wind))
+        let drifting = abs(wind) > 0.1 && (!sky.moment.night || sky.weather.clear < 1)
+        guard moving && (blending || drifting) else { return }
+        let interval = blending ? 1.0 / 12 : max(skyOnly ? 0.25 : 0.75, 1 / abs(wind))
         do { try await Task.sleep(for: .seconds(interval)) } catch { return }
       } while !Task.isCancelled
     }
   }
 
   @concurrent private static func render(
-    _ sky: Frame, skyOnly: Bool, field: StarField?
+    _ sky: Frame, time: Double, skyOnly: Bool, field: StarField?
   ) async -> Rendered {
     let landscape = Landscape.card
     let stars = field ?? landscape.starField(for: sky, skyOnly: skyOnly)
     let pixels = landscape.render(sky, skyOnly: skyOnly, stars: stars)
-    return Rendered(image: pixels.image, field: stars, sky: pixels.sky)
+    return Rendered(image: pixels.image, field: stars, sky: pixels.sky, frame: sky, time: time)
   }
 
-  private func particles(_ sky: Frame, time: Double) -> some View {
+  private func particles(_ rendered: Rendered, time: Double) -> some View {
     Canvas { context, size in
       let scale = size.width / 276
       guard scale > 0 else { return }
       context.scaleBy(x: scale, y: scale)
       let height = size.height / scale
-      let weather = sky.weather
-      let snow = weather.flakes > 0
-      let wet = max(weather.flakes, weather.drops)
-      var path = Path()
-      for i in 0..<Int(80 * wet) {
-        let a = hashCell(i, 13)
-        let b = hashCell(i, 27)
-        let c = hashCell(i, 46)
-        let y = wrap(b * height + time * (0.6 + c) * (snow ? 18 : 110), height)
-        let x = wrap(a * 276 + time * sky.wind * 2 + (snow ? sin(time + c * 12) * 4 : 0), 276)
-        path.addRect(CGRect(x: floor(x), y: floor(y), width: snow ? 2 : 1, height: snow ? 2 : 5))
+      let sky = rendered.frame
+      let drift = sky.drift + max(0, time - rendered.time) * max(-6, min(6, sky.wind))
+      for snow in [false, true] {
+        let wet = snow ? sky.weather.flakes : sky.weather.drops
+        guard wet > 0 else { continue }
+        var path = Path()
+        for i in 0..<Int(80 * wet) {
+          let a = hashCell(i, 13)
+          let b = hashCell(i, 27)
+          let c = hashCell(i, 46)
+          let y = wrap(b * height + time * (0.6 + c) * (snow ? 18 : 110), height)
+          let x = wrap(a * 276 + drift * 2 + (snow ? sin(time + c * 12) * 4 : 0), 276)
+          path.addRect(CGRect(x: floor(x), y: floor(y), width: snow ? 2 : 1, height: snow ? 2 : 5))
+        }
+        context.fill(path, with: .color(.white.opacity(snow ? 0.8 : 0.53)))
       }
-      context.fill(path, with: .color(.white.opacity(snow ? 0.8 : 0.53)))
     }
   }
 }

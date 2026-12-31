@@ -57,6 +57,8 @@ In the debug scene editor, choose **Milky Way** to preview a moonless night or *
 
 ### Life on the lake
 
+When a new forecast or METAR report arrives, the scene eases into the updated weather over 1.5 seconds. The inhabitants keep moving on their own schedules. If a storm rolls in, the fisher reels in and heads home, adult mallards can take flight, and ducklings follow their parent to the bank.
+
 Watch the left reeds for a grey heron stalking a fish. A family of mallards can drift past and wait for a straggler. Across the lake, a sparrow can draw the cat onto the jetty and the fisher may come out to greet it. Follow the fisher from the door to the jetty and out onto the water. In winter, look for a trail across the ice. The local hour, weather and season determine who can be there. Returning to the same forecast hour gives the inhabitants another chance to surprise you. Widgets and Reduce Motion show resting poses.
 
 To rehearse a scene, search for **Debug**, open **Debug · Scene**, choose **Summer Day** in **Presets**, then open **Life**. Select **Boat trip** or **Sparrow & cat** and tap **Next** to pause at a key pose. Try **Cabin and jetty → Lantern and moth** or **Seasonal scenes → Ice fishing**, then scroll to **Set matching weather and time**. The [rehearsal guide](IMPLEMENTATION.md#reproducing-interactions) lists all twenty encounters and their key moments. **Step** advances one frame. **Replay** restores the same sequence and **New visit** varies the choices. See the [implementation notes](IMPLEMENTATION.md#debug-city) for the other controls.

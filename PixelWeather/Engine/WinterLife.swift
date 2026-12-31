@@ -96,25 +96,35 @@ extension LakePose {
     }
   }
 
-  func winterFisher(shore: Int, figure: Figure, stamp: Stamp, pixel: Plot) {
+  func winterFisher(shore: Int, figure: Figure, fine: Plot) {
     let step = SnowTrace.step(doorTime)
     let x = step.x
     let feet = shore + step.depth
     if doorTime < 7.6 {
       let returning = routeAge > 11.5
-      stamp(["BBB", "BSS"], x + (returning ? 2 : -3), feet - 1, true)
+      let hand = Grip(x: x, feet: feet, right: returning)
+      let box = hand.x + 2 * hand.direction
+      FisherSprite.tackleBox.drawFine(center: box, bottom: hand.y + 4, plot: fine)
+      if returning && caught {
+        FisherSprite.catchInHand.drawFine(center: box + 2, bottom: hand.y + 2, plot: fine)
+      }
       figure(.walk(age, carrying: true), x, feet, returning)
-      if routeAge > 15.4 && caught { stamp(["PG#"], x - 3, feet - 2, true) }
       return
     }
 
-    stamp(["BBBB", "SBB#"], x, feet, true)
-    let hole = Self.holeX
+    FisherSprite.tackleBox.drawFine(center: 2 * x + 1, bottom: 2 * feet + 1, plot: fine)
+    let hole = 2 * Self.holeX
     if age < Self.drillingTime {
       let down = sin(age * 17) > 0
-      let hand = feet - (down ? 2 : 4)
-      stroke(x - 2, hand, hole, hand, 0x553532, 1, pixel)
-      stroke(hole, hand, hole, hand + 2, 0x778995, 1, pixel)
+      let hand = 2 * feet - (down ? 4 : 7)
+      let turn = Int((2 * cos(age * 17)).rounded())
+      stroke(2 * x - 4, hand, hole + turn, hand, 0x553532, 1, fine)
+      stroke(hole + turn, hand, hole, hand + 2, 0x617585, 1, fine)
+      stroke(hole, hand + 2, hole, 2 * feet + 1, 0x43596b, 1, fine)
+      for i in 0...2 {
+        let y = 2 * feet - 2 + i
+        fine(hole + (i.isMultiple(of: 2) ? 1 : -1), y, 0x354854, 1)
+      }
       figure(down ? .drill : .icePull, x, feet - 1, false)
       return
     }
@@ -123,15 +133,17 @@ extension LakePose {
     let t = bite?.age ?? -1
     let tug = (0.1..<1.9).contains(t)
     let pull = ease(0.1, 0.75, t) * ease(2.85, 1.8, t)
-    let lift = Int(4 * pull)
-    let jig = t < 0 && sin(age * 1.3) + sin(age * 0.7) > 1.65 ? -1 : 0
+    let lift = Int((8 * pull).rounded())
+    let jig = t < 0 ? Int((2 * ease(1.3, 1.95, sin(age * 1.3) + sin(age * 0.7))).rounded()) : 0
+    let tip = 2 * feet - 6 - lift - jig
+    drawRod(from: 2 * x - 3, 2 * feet - (tug ? 7 : 5), to: hole, tip, fine: fine)
     if doorTime > Self.drillingTime {
-      stroke(hole, feet - 3 - lift + jig, hole, feet - lift, 0xfff0d7, 0.9, pixel)
+      let end = 2 * feet + 2 - lift
+      stroke(hole, tip + 1, hole, end, 0xfff0d7, 1, fine)
       if bite?.landed == true && pull > 0.55 {
-        stamp(["G#", "P.", ".G"], hole, feet + 1 - lift, true)
+        FisherSprite.catchOnLine.drawFine(center: hole, bottom: end + 4, right: sin(t * 21) > 0, plot: fine)
       }
     }
-    stroke(x - 2, feet - (tug ? 4 : 3), hole, feet - 3 - lift + jig, 0x553532, 1, pixel)
     figure(tug ? .icePull : .iceWait, x, feet - 1, false)
   }
 }

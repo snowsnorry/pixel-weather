@@ -37,10 +37,9 @@ struct HeronTrip {
 }
 
 extension Woodcutting {
-  // Leave time to turn away from the axe. Even on a two-stroke visit
-  // the bird clears the left edge before turning back out of sight.
+  // The bird turns away from the axe and stays away until the fisher is home.
   var heronLaunch: Double { alarm + 1.4 }
-  var heronLanding: Double { max(home, heronLaunch + 5.5) + 4.5 }
+  var heronLanding: Double { home + 4.5 }
 
   func duration(heron: Bool) -> Double {
     heron && startlesBirds ? heronLanding + 1.2 : home + 2
@@ -151,9 +150,11 @@ extension LakePose {
   }
 
   func drawStartledHeron(_ logs: Woodcutting, grid: SceneGrid, pixel: Plot) {
+    drawHeronFlight(out: age - logs.heronLaunch, back: logs.heronLanding - age, grid: grid, pixel: pixel)
+  }
+
+  func drawHeronFlight(out: Double, back: Double, grid: SceneGrid, pixel: Plot) {
     let water = Heron.water(grid)
-    let out = age - logs.heronLaunch
-    let back = logs.heronLanding - age
     ring(x: Heron.x, y: water, time: -back, size: 10, pixel: pixel)
     if out < -1.25 || back < -0.55 {
       Heron.draw(

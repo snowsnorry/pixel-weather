@@ -139,6 +139,6 @@ extension LakePose {
   var mallardRoute: MallardFlock {
     // Convert the beginning of the plunge to the crossing clock.
     let alarm = dives ? (crossing?.age ?? 0) - age + Self.plungeStart : .infinity
-    return MallardFlock(seed: crossing?.seed ?? seed, alarm: alarm)
+    return MallardFlock(seed: crossing?.seed ?? seed, alarm: min(alarm, crossing?.takeoff ?? .infinity))
   }
 }

@@ -2,14 +2,44 @@ import Foundation
 
 struct Woodcutting {
   let seed: Int
-  var count: Int { 2 + Int(4 * hashCell(seed, 130)) }
-  func hit(_ i: Int) -> Double {
-    let pause = i < 2 ? 0 : 0.6 + hashCell(seed, 131)
-    return 4.6 + 1.35 * Double(i) + pause + 0.38 * hashCell(seed, 132 + i)
+  static let arrival = 3.9
+  var count: Int { 3 + Int(4 * hashCell(seed, 130)) }
+  private var pace: Double { 7.2 + 1.05 * hashCell(seed, 131) }
+  var leave: Double { Self.arrival + Double(count) * pace }
+  var home: Double { leave + Self.arrival }
+  var cooldown: Double { 60 + 60 * hashCell(seed, 320) }
+
+  // Leave room to set a fresh round upright and gather the pieces after the split.
+  struct Log {
+    let start, first, split: Double
+    let blows: Int
+
+    func hit(_ i: Int) -> Double {
+      mix(first, split, Double(i) / Double(blows - 1))
+    }
+
+    func swing(at time: Double) -> Double? {
+      for i in 0..<blows {
+        let phase = time - hit(i)
+        if (-1.25..<0.35).contains(phase) { return phase }
+      }
+      return nil
+    }
   }
+
+  subscript(index: Int) -> Log {
+    let start = Self.arrival + Double(index) * pace
+    let blows = hashCell(seed, 321 + index) < 0.4 ? 3 : 2
+    let first = start + 2.15 + 0.30 * hashCell(seed, 327 + index)
+    return Log(start: start, first: first, split: start + pace - 1.5, blows: blows)
+  }
+
+  func log(at age: Double) -> Log {
+    self[min(count - 1, max(0, Int((age - Self.arrival) / pace)))]
+  }
+
   var startlesBirds: Bool { hashCell(seed, 63) < 0.7 }
-  var alarm: Double { hit(hashCell(seed, 137) < 0.5 ? 0 : 1) + 0.2 }
-  var home: Double { hit(count - 1) + 0.45 + 3.9 }
+  var alarm: Double { self[0].hit(hashCell(seed, 137) < 0.5 ? 0 : 1) + 0.2 }
 }
 
 /// Seconds from the first cast. The seed fixes the schedule without a per-frame random roll.
@@ -144,26 +174,6 @@ extension LakePose {
     return lineStatus(since: 6.7)
   }
 
-  private func drawBucket(_ x: Int, _ feet: Int, stamp: Stamp, pixel: Plot) {
-    let age = routeAge
-    if tipped && (23..<31.5).contains(age) {
-      stamp(["PTT", "P.B", "PTT"], x - 1, feet, true)
-      let t = (age - 23) / 0.85
-      if t < 1 {
-        let fx = x - 2 - Int(9 * t)
-        let fy = feet - 1 + Int(10 * t * t - 3 * t)
-        stamp(["..#", "#P.", ".P."], fx, fy, true)
-      }
-      ring(x: x - 11, y: feet + 6, time: age - 23.85, size: 6, pixel: pixel)
-    } else {
-      stamp(["PPP", "TTT", "BBB"], x, feet, true)
-      pixel(x, feet - 3, 0x433833, 1)
-      if !tipped && age < 31.5 && FishingTrip(seed: seed).hasFish(at: self.age - 6.7) {
-        pixel(x + (sin(self.age * 8) > 0 ? 1 : 0), feet - 3, 0xb9f9e9, 1)
-      }
-    }
-  }
-
   func stroke(
     _ x: Int, _ y: Int, _ endX: Int, _ endY: Int, _ color: Int, _ alpha: Double,
     _ pixel: Plot
@@ -187,48 +197,61 @@ extension LakePose {
     }
   }
 
-  func pullingLine(since start: Double) -> Bool {
-    guard !earlyReturn, let bite = FishingTrip(seed: seed).bite(at: age - start) else { return false }
-    return (0.25..<1.9).contains(bite.age)
-  }
-
-  // The float stays in the water between bites. Only the opening and closing strokes
-  // follow the route clock, so a weather-driven return can reel in at any time.
-  func cast(x: Int, hand: Int, water: Int, start: Double, pixel: Plot) {
-    let time = age - start
-    let bite = earlyReturn ? nil : FishingTrip(seed: seed).bite(at: time)
-    let t = bite?.age ?? -1
-    let landed = bite?.landed == true
-    let cast = ease(0, 0.8, doorTime - start)
-    let tug = ease(0.25, 0.8, t) * ease(2.95, 1.85, t)
-    let tipX = x - 2 - Int(7 * cast - 4 * tug)
-    let tipY = hand - 8 + Int(5 * cast - 4 * tug)
-    let bobX = tipX - Int(6 * cast * (1 - tug))
-    let pull = landed ? tug : 0
-    let dip = (0..<0.4).contains(t)
-    let drift = sin(time * 1.7) + 0.6 * sin(time * 2.3)
-    let surface = water + (dip ? 2 : Int(drift))
-    let bobY = tipY + 4 + Int((Double(surface - tipY - 4) * cast * (1 - pull)).rounded())
-    stroke(x - 1, hand, tipX, tipY, 0x402e31, 1, pixel)
-    stroke(tipX, tipY, bobX, bobY, 0xe7edde, 0.45, pixel)
-    ring(x: x - 15, y: water, time: time - 0.8, size: 4, pixel: pixel)
-    ring(x: x - 15, y: water, time: t, size: 6, pixel: pixel)
-    if landed { ring(x: x - 15, y: water, time: t - 2.85, size: 4, pixel: pixel) }
-    if !dip {
-      pixel(bobX, bobY - 1, 0xff5530, 1)
-      pixel(bobX, bobY, 0xffedc3, 1)
-    }
-    if landed && (0.45..<1.9).contains(t) {
-      pixel(bobX, bobY + 1, 0x193449, 1)
-      pixel(bobX, bobY + 2, 0x8be4dd, 1)
-      pixel(bobX + (sin(t * 21) > 0 ? 1 : -1), bobY + 3, 0x233349, 1)
-    }
-  }
-
   typealias Figure = (FisherSprite, Int, Int, Bool) -> Void
 
+  // Work in the fisher's 552-column grid from the grip through the cutting edge.
+  private func splitWood(
+    _ log: Woodcutting.Log, center: Int, bottom: Int, fine: Plot
+  ) -> FisherSprite {
+    let setup = age - log.start
+    let split = age - log.split
+    let block = center + 8
+    FisherSprite.choppingBlock.drawFine(center: block, bottom: bottom, plot: fine)
+    if setup >= 0.55 && split < 0 {
+      FisherSprite.log.drawFine(center: block, bottom: bottom - 4, plot: fine)
+    } else if (0..<1.15).contains(split) {
+      let fall = ease(0, 0.45, split)
+      let offset = Int((4 * fall).rounded())
+      let y = bottom - 4 + offset
+      FisherSprite.splitLog.drawFine(center: block - 1 - offset, bottom: y, right: true, plot: fine)
+      FisherSprite.splitLog.drawFine(center: block + 1 + offset, bottom: y, plot: fine)
+    }
+
+    // Set the log, straighten, then lift slowly and let the blade accelerate down.
+    if setup < 0.8 || split >= 0.65 {
+      stroke(block + 3, bottom - 6, block + 5, bottom - 1, 0xad673c, 1, fine)
+      stroke(block + 5, bottom - 1, block + 7, bottom - 1, 0x72919c, 1, fine)
+      fine(block + 6, bottom, 0xb7d2cb, 1)
+      fine(block + 7, bottom, 0xb7d2cb, 1)
+      return .low
+    }
+    let phase = log.swing(at: age) ?? -1.25
+    let raise = mix(0.25, 1, ease(-1.25, -0.55, phase))
+    let lift = raise * (1 - sq(sat((phase + 0.35) / 0.35))) + 0.25 * ease(0.15, 0.35, phase)
+    let arm = Int((3 * ease(0.28, 0.9, lift)).rounded())
+    let gripX = center + 3, gripY = bottom - 6 - arm
+    let angle = 0.32 + lift * 1.02
+    let tipX = gripX + Int((5 * cos(angle)).rounded())
+    let tipY = gripY - Int((5 * sin(angle)).rounded())
+    stroke(gripX, gripY, tipX, tipY, 0xad673c, 1, fine)
+    fine(tipX, tipY, 0x72919c, 1)
+    fine(tipX + 1, tipY, 0x72919c, 1)
+    if angle > 0.85 {
+      stroke(tipX + 2, tipY - 1, tipX + 2, tipY + 1, 0xb7d2cb, 1, fine)
+    } else {
+      stroke(tipX, tipY + 1, tipX + 2, tipY + 1, 0xb7d2cb, 1, fine)
+    }
+    if phase >= 0 {
+      let t = phase / 0.35
+      let dx = Int((6 * t).rounded())
+      let dy = Int((16 * t * (1 - t)).rounded())
+      fine(block + 2 + dx, bottom - 7 - dy, 0xf5c384, 1)
+    }
+    return arm == 0 ? .reach : arm == 3 ? .chop : .axeLift
+  }
+
   func drawFisher(
-    grid: SceneGrid, dark: Bool, boat: BoatPose?, figure: Figure, stamp: Stamp, pixel: Plot
+    grid: SceneGrid, dark: Bool, boat: BoatPose?, fine: Plot, figure: Figure, pixel: Plot
   ) {
     guard
       action == .fox || action == .deer || relocates || action == .chores || action == .lantern
@@ -248,11 +271,11 @@ extension LakePose {
     case .fox: returning = age >= 14.5
     case .deer: returning = age >= 8
     case .feeder: returning = age >= 5
-    case .wood: returning = age >= Woodcutting(seed: seed).home / 2
+    case .wood: returning = age >= Woodcutting(seed: seed).leave
     default: returning = age > (action?.duration(seed: seed) ?? 0) / 2
     }
     if bucket && (6.7..<31.5).contains(age) {
-      drawBucket(155, shore - 1, stamp: stamp, pixel: pixel)
+      drawBucket(center: 310, bottom: 2 * shore - 1, fine: fine, pixel: pixel)
     }
     if action == .wood && Woodcutting(seed: seed).startlesBirds {
       for bird in 0...1 {
@@ -281,13 +304,15 @@ extension LakePose {
       let x = 208 - between(6, 8.5, 0, 20) + between(10, 12, 0, 20)
       let walking = (6..<8.5).contains(age) || age >= 10
       let right = age < 6 || age >= 10
-      let grip = x + (right ? 1 : -2)
+      let hand = Grip(x: x, feet: shore - 3, right: right)
       let cast = ease(3.8, 4.2, age) * ease(6, 5.5, age)
-      let tip = grip + Int(7 * cast)
-      stroke(grip, shore - 5, tip, shore - 12 + Int(4 * cast), 0x563732, 1, pixel)
+      let tip = hand.x + Int((14 * cast).rounded())
+      let top = 2 * (shore - 12) + Int((8 * cast).rounded())
+      drawRod(from: hand.x, hand.y, to: tip, top, fine: fine)
       if cast > 0.8 {
-        stroke(tip, shore - 8, tip + 2, shore + 6, 0xffefd7, 0.65, pixel)
-        pixel(tip + 2, shore + 6, 0xff5d34, 1)
+        let surface = 2 * (shore + 6)
+        stroke(tip, top + 1, tip + 4, surface, 0xc5d5cd, 1, fine)
+        FisherSprite.float.drawFine(center: tip + 4, bottom: surface + 1, plot: fine)
       }
       figure(walking ? .walk(self.age, carrying: true) : .lantern, x, shore - 3, right)
       return
@@ -297,19 +322,17 @@ extension LakePose {
       let x = 208 + Int(3 * p)
       let feet = shore - 3 + Int((plan.frozen ? 18 : 1) * p)
       let right = p < 1 && !returning
-      let lamp = x + (right ? 2 : -3)
-      pixel(lamp, feet - 1, 0xffcb71, 1)
-      pixel(lamp, feet, 0xffb547, 0.55)
+      drawLamp(Grip(x: x, feet: feet, right: right), light: 1, fine: fine, pixel: pixel)
       figure(p == 1 ? .low : .walk(self.age, carrying: true), x, feet, right)
       return
     }
     if action == .iceFishing {
-      winterFisher(shore: shore, figure: figure, stamp: stamp, pixel: pixel)
+      winterFisher(shore: shore, figure: figure, fine: fine)
       return
     }
     if action == .rowing && door >= 5.4 {
       guard let boat else { return }
-      row(boat, shore: shore, figure: figure, pixel: pixel)
+      row(boat, shore: shore, figure: figure, fine: fine, pixel: pixel)
       return
     }
     let target: Int
@@ -320,7 +343,12 @@ extension LakePose {
     case .watering: target = 219
     default: target = 151
     }
-    let arrival = action == .pierFishing ? 6.7 : action == .rowing ? 5.4 : 3.9
+    let arrival: Double = switch action {
+    case .pierFishing: 6.7
+    case .rowing: 5.4
+    case .wood: Woodcutting.arrival
+    default: 3.9
+    }
     let x: Int
     if action == .rowing && !earlyReturn && age >= 30.6 {
       x = between(30.6, 31.7, 164, 182) + between(32.45, 35, 0, 26)
@@ -328,25 +356,24 @@ extension LakePose {
       x = 208 + Int((Double(target - 208) * sat((door - 1) / (arrival - 1))).rounded())
     }
     let feet = shore - (x < 180 ? 1 : 3)
-    let walking = door < arrival && !(action == .rowing && (31.7..<32.45).contains(age))
+    let walking = action == .wood ? age < arrival || returning
+      : door < arrival && !(action == .rowing && (31.7..<32.45).contains(age))
     let right = (target > 208) != (walking && returning)
     let carryingBucket = bucket && (age < arrival || age >= 31.5)
     if action == .pierFishing && door >= arrival && age < 21 {
-      let lean = pullingLine(since: arrival)
-      cast(x: x, hand: feet - (lean ? 3 : 2), water: shore + 11, start: arrival, pixel: pixel)
-      figure(lean ? .pull : .pier, x, feet, false)
+      let pose = cast(x: x, feet: feet, water: shore + 11, start: arrival, fine: fine, pixel: pixel)
+      figure(pose, x, feet, false)
       return
     }
     let tying = action == .rowing && (30.6..<31.15).contains(age)
     if tying {
-      stroke(x - 2, feet - 2, 169, shore + 4, 0xba8d55, 1, pixel)
-      stroke(169, shore + 4, 170, shore, 0x684433, 1, pixel)
+      stroke(2 * x - 4, 2 * feet - 1, 338, 2 * shore + 8, 0xba8d55, 1, fine)
+      stroke(338, 2 * shore + 8, 340, 2 * shore, 0x684433, 1, fine)
     }
     if offering {
-      let hand = x - 3
-      stamp(["PG#", "#.."], hand, feet, true)
+      FisherSprite.catchInHand.drawFine(center: 2 * x - 6, bottom: 2 * feet, plot: fine)
     }
-    let carrying = carryingBucket || action == .lantern || action == .watering || (action == .wood && returning)
+    let carrying = carryingBucket || action == .lantern || action == .watering || (action == .wood && returning) || dark
     var sprite: FisherSprite = walking ? .walk(self.age, carrying: carrying) : .standing
     if follows && (4.35..<(greetingEnd - 0.25)).contains(age) {
       // The cat is on the raised porch. Reach across to its head.
@@ -357,50 +384,29 @@ extension LakePose {
       figure(.low, x, feet, false)
       return
     }
+    let hand = Grip(x: x, feet: feet, right: right)
     if carryingBucket {
-      drawBucket(x + (right ? 2 : -3), feet - 1, stamp: stamp, pixel: pixel)
+      drawBucket(center: hand.x + hand.direction, bottom: hand.y + 5, fine: fine, pixel: pixel)
     } else if action == .feeder && door >= arrival {
       sprite = .reach
-      for dx in 2...3 { pixel(x + dx, feet - 3, 0xffc583, 1) }
-      pixel(x + 4, feet - 3, 0xf2bd50, 1)
+      for i in 0..<3 {
+        let t = wrap(age * 1.8 + Double(i) / 3, 1)
+        let dx = Int((7 * t).rounded())
+        let dy = Int((6 * t * (1 - t)).rounded())
+        fine(hand.x + 1 + dx, hand.y - 1 - dy, 0xf2bd50, 1)
+      }
     } else if action == .watering {
-      if !walking { sprite = .lantern }
-      let can = x + (right ? 2 : -3)
-      stamp([".G.", "LLL", "GGG"], can, feet - 1, true)
-      if door >= arrival, let reach = wateringReach {
-        pixel(x + 4, feet - 3, 0xb5c9ca, 1)
-        let drop = Int(age * 10) % 3
-        pixel(x + 5 + drop * reach, feet - 3 + drop, 0x93e2ee, 1)
-      }
-    } else if action == .wood && door >= arrival {
-      let logs = Woodcutting(seed: seed)
-      var hit = 0.0
-      for i in 0..<logs.count {
-        let phase = age - logs.hit(i)
-        if (-0.7..<0.3).contains(phase) { hit = phase + 0.7 }
-      }
-      let lift = ease(0.7, 0.4, hit) * ease(0, 0.32, hit)
-      sprite = lift > 0.45 ? .chop : .reach
-      let y = feet - 2 - Int(6 * lift)
-      stroke(x + 1, feet - (lift > 0.45 ? 4 : 3), x + 4, y, 0x773e2e, 1, pixel)
-      pixel(x + 4, y - 1, 0xb7d2cb, 1)
-      stamp(["SS#", "###"], x + 4, feet, true)
-      if (0.7..<1).contains(hit) { pixel(x + 6, feet - 3, 0xf5c384, 1) }
+      if !walking { sprite = wateringReach == nil ? .lantern : .reach }
+      drawCan(hand, pouring: !walking, fine: fine)
+    } else if action == .wood && !walking {
+      let log = Woodcutting(seed: seed).log(at: age)
+      sprite = splitWood(log, center: 2 * x, bottom: 2 * feet + 1, fine: fine)
     } else if action == .wood && returning {
-      stamp(["SS#", "S##"], x - 2, feet - 2, true)
-    } else if action == .lantern {
+      FisherSprite.firewood.drawFine(center: 2 * x - 5, bottom: 2 * feet - 3, plot: fine)
+    } else if action == .lantern || dark {
       if !walking { sprite = .lantern }
-      let hand = x + (right ? 2 : -3)
-      let light = ease(2.8, 3.3, age)
-      for dx in -2...2 {
-        pixel(hand + dx, feet - 2, 0xffad48, light * 0.5)
-      }
-      stamp([".B.", "#B#", ".B."], hand, feet - 1, true)
-      pixel(hand, feet - 2, 0xfffbc3, light)
-    } else if dark {
-      let hand = x + (right ? 2 : -2)
-      pixel(hand, feet - 2, 0xffdf84, 1)
-      pixel(hand, feet, 0xffce68, 0.6)
+      let light = action == .lantern ? ease(2.8, 3.3, age) : 1
+      drawLamp(hand, light: light, fine: fine, pixel: pixel)
     }
     figure(sprite, x, feet, right)
   }

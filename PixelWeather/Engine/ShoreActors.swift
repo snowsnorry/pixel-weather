@@ -13,13 +13,16 @@ extension LakePose {
   }
 
   func cat(at home: Double) -> CatStep {
-    let age = routeAge
+    let age = relocation?.age ?? routeAge
     let step: CatPose
     switch Int(age * 9) % 4 {
     case 0: step = .walk
     case 1: step = .stride
     case 2: step = .reach
     default: step = .tuck
+    }
+    if let move = relocation, move.walking {
+      return (home, 0, (move.to.catX ?? 208) > (move.from.catX ?? 208), step)
     }
     if let route = cabinCat(home, step: step) { return route }
     if let winter = winterCat(home, step: step) { return winter }
@@ -206,7 +209,7 @@ extension LakePose {
       }
       drawWinter(grid: grid, stamp: stamp, pixel: pixel)
     }
-    seasonalDetails(grid: grid, stamp: stamp, pixel: pixel)
+    seasonalDetails(grid: grid, stamp: stamp, fine: fine, pixel: pixel)
     drawVisitor(grid: grid, frame: frame, stamp: stamp, pixel: pixel)
     if let ducks, !frame.frozen {
       drawingDucks = true
@@ -222,10 +225,10 @@ extension LakePose {
     let water = waterPose
     water.drawWaterEdge(grid: grid, stamp: stamp, pixel: pixel)
     drawFisher(
-      grid: grid, dark: dark, boat: boat,
+      grid: grid, dark: dark, boat: boat, fine: fine,
       figure: { sprite, x, feet, right in
         sprite.draw(x: x, feet: feet, right: right, dark: dark, winter: plan.season == .winter, plot: fine)
-      }, stamp: stamp, pixel: pixel)
+      }, pixel: pixel)
     if let alarm {
       for bird in 0..<startledBirds {
         let t = alarm - Double(bird) * (0.12 + 0.09 * hashCell(seed, 165))

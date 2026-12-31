@@ -69,7 +69,7 @@ extension LakePose {
     return lineStatus(since: 14)
   }
 
-  func row(_ hull: BoatPose, shore: Int, figure: Figure, pixel: Plot) {
+  func row(_ hull: BoatPose, shore: Int, figure: Figure, fine: Plot, pixel: Plot) {
     let x = hull.x + 13
     let seat = hull.top(13) + 1
     let returning = routeAge > 22
@@ -79,32 +79,34 @@ extension LakePose {
       figure(.walk(age), x, feet, returning)
       return
     }
-    for dx in -1...0 { pixel(x + dx, seat - 1, 0x754533, 1) }
+    stroke(2 * x - 2, 2 * seat - 1, 2 * x + 1, 2 * seat - 1, 0x754533, 1, fine)
     // Keep the seat behind the near rim. Break the reflection below the keel.
     for i in 0..<4 {
       pixel(x + i % 2, seat + 8 + i, i == 3 ? 0xab3e23 : 0xe77942, 0.42 - 0.06 * Double(i))
     }
     if t >= 14 {
-      let pulling = pullingLine(since: 14)
-      cast(x: x, hand: seat - (pulling ? 3 : 2), water: seat + 13, start: 14, pixel: pixel)
-      figure(pulling ? .reel : .rowMiddle, x, seat, false)
+      let pose = cast(x: x, feet: seat, water: seat + 13, start: 14, fine: fine, pixel: pixel)
+      figure(pose, x, seat, false)
       return
     }
     let sign = returning ? -1 : 1
     let phase = age * 4.8
     let swing = sin(phase)
     let reach = Int(swing.rounded())
-    let bladeX = x + sign * Int((9 + 5 * swing).rounded())
-    let bladeY = seat + 7 + Int((2 * cos(phase)).rounded())
-    let grip = x + (returning ? -2 : 1) + reach * sign
-    stroke(grip, seat - 2, bladeX, bladeY, 0x76432d, 1, pixel)
+    let bladeX = 2 * x + sign * Int((18 + 10 * swing).rounded())
+    let bladeY = 2 * seat + 14 + Int((4 * cos(phase)).rounded())
+    let grip = 2 * x + (returning ? -4 : 3) + 2 * reach * sign
+    let hand = 2 * seat - 4
+    stroke(grip, hand, bladeX, bladeY, 0x76432d, 1, fine)
+    let neck = bladeX - (bladeX - grip) * 4 / (bladeY - hand)
+    stroke(neck, bladeY - 4, bladeX + sign, bladeY, 0xc07d49, 1, fine)
+    stroke(neck + sign, bladeY - 3, bladeX + 2 * sign, bladeY - 1, 0xe7a15c, 1, fine)
     figure(reach > 0 ? .rowReach : reach < 0 ? .rowPull : .rowMiddle, x, seat, !returning)
     let push = wrap(phase + .pi / 2, 2 * .pi)
     if push < .pi && cos(phase) > 0 {
-      ring(x: bladeX, y: bladeY + 1, time: push / .pi, size: 3, pixel: pixel)
+      ring(x: bladeX / 2, y: bladeY / 2 + 1, time: push / .pi, size: 3, pixel: pixel)
     }
-    pixel(bladeX + sign, bladeY, 0xc07d49, 1)
-    if cos(phase) > 0 { pixel(bladeX, bladeY + 1, 0xfcf1cd, 0.9) }
+    if cos(phase) > 0 { fine(bladeX, bladeY + 1, 0xfcf1cd, 1) }
     let strength = sin(.pi * route.progress)
     for i in 1...17 {
       let dx = sign * (11 + i)
