@@ -94,6 +94,10 @@ struct Landscape {
 
   func skyline(at x: Int) -> Int { Int(edge[x] * 2) }
 
+  func isSkyOrMountain(x: Int, y: Int) -> Bool {
+    mat[y * 276 + x] <= 1
+  }
+
   private func nightLevel(_ h: Double) -> Double {
     1 - ease(4.6, 6.4, h) * (1 - ease(19.4, 21, h))
   }

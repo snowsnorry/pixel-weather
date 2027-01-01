@@ -941,12 +941,32 @@ private func checkWitchDrawing() {
     for tick in 0...Int(WitchSprite.duration * 30) {
       let age = Double(tick) / 30
       WitchSprite.fly(age: age, seed: seed, frame: night, landscape: landscape) { x, y, color, _ in
-        precondition((0..<552).contains(x) && y < 2 * landscape.skyline(at: x / 2))
+        precondition((0..<552).contains(x) && y >= 2 * landscape.grid.header)
         precondition(abs(y - height) <= 11 && age > 0 && age < WitchSprite.duration)
         if x == center && y == height + 3 && color == 0x080e21 { crossed = true }
       }
     }
     precondition(crossed)
+  }
+
+  // With a low moon the entire rider crosses the mountain in both directions.
+  // The tall pines on the right still occlude the flight.
+  var low = night
+  low.moment.moon = Arc(p: 0.83, alt: 45)
+  let terrain = Artwork.data("Terrain", "bin")
+  for seed in [1, 3] {
+    var crossedPeak = false
+    for tick in 0...Int(WitchSprite.duration * 30) {
+      var onMountain = 0
+      WitchSprite.fly(age: Double(tick) / 30, seed: seed, frame: low, landscape: landscape) {
+        x, y, _, _ in
+        let material = terrain[y / 2 * 276 + x / 2]
+        precondition(material == 0 || material == 1)
+        if material == 1 { onMountain += 1 }
+      }
+      if onMountain == disk.count { crossedPeak = true }
+    }
+    precondition(crossedPeak)
   }
 
   var spring = DebugScene()

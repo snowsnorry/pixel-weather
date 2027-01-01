@@ -62,12 +62,12 @@ enum WitchSprite {
     let margin = rows[0].count / 2 + 1
     let travel = Int((Double(552 + 2 * margin) * age / duration).rounded())
     let x = right ? travel - margin : 551 + margin - travel
-    // SkyDisk uses half-resolution coordinates. Stay level with the center
-    // of the painted moon and pass behind any intervening mountain or trees.
+    // Stay level with the moon, in front of the peak but behind nearby trees and roofs.
     let y = Int(4 * moon.y) + 2
     draw(x: x, y: y, right: right, moon: moon, phase: MoonPhase(frame)) { px, py, ink, alpha in
       guard (0..<552).contains(px), py >= 2 * landscape.grid.header,
-        py < 2 * landscape.skyline(at: px / 2) else { return }
+        py < 2 * landscape.grid.shore, landscape.isSkyOrMountain(x: px / 2, y: py / 2)
+      else { return }
       plot(px, py, ink, alpha)
     }
   }

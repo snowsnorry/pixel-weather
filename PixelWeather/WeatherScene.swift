@@ -316,13 +316,13 @@ private final class Painter {
     func fine(_ x: Int, _ y: Int, _ hex: Int, _ opacity: Double) {
       square(x, y, cell / 2, hex, opacity)
     }
+    landscape.summitFire(frame: frame, motion: motion) { x, y, ink, opacity in
+      square(x, y, cell, ink, opacity)
+    }
     if let skyEvent, skyEvent.action == .witch {
       WitchSprite.fly(
         age: skyEvent.age, seed: skyEvent.seed, frame: skyEvent.initialFrame ?? frame,
         landscape: landscape, plot: fine)
-    }
-    landscape.summitFire(frame: frame, motion: motion) { x, y, ink, opacity in
-      square(x, y, cell, ink, opacity)
     }
     // In a 276-column widget transition, composite each occupied square
     // once. Four separate quarter-opacity fills would leak the background.
