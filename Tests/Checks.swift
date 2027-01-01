@@ -1733,7 +1733,6 @@ private func checkCloudCover() throws {
   precondition(timeline[2].time == now + 2700 && timeline[2].day!.samples[0].cloudCover == 20)
   precondition(timeline[2].day!.samples[0].metarCloud == nil)
 
-  let landscape = Landscape()
   var frame = day.frame(at: 0)
   let cases: [(Double, Sample.Sky)] = [
     (0, .clear), (5, .mostlyClear), (30, .partlyCloudy), (60, .mostlyCloudy),
@@ -1750,33 +1749,35 @@ private func checkCloudCover() throws {
     sample.blend(1, into: &frame.weather)
     precondition(frame.weather.cloud == cover / 100 && frame.weather.clear == 1 - cover / 100)
   }
-  var scene = DebugScene()
-  func openings(_ cover: Double) -> Int {
-    scene.conditions = .init(kind: .cloud, cloud: cover)
-    let pixels = landscape.render(scene.makeDay().frame(at: 12))
-    return pixels.sky.prefix(276 * 50).filter { $0 }.count
-  }
-  let broken = openings(90)
-  precondition(broken > 0 && broken < openings(75) && openings(100) == 0)
-
-  // Wind along the viewing axis should reshape the lower edge without
-  // punching isolated patches of clear sky through the deck above it.
+  // A moonless sky isolates the deck from the disks and fair-weather clouds.
   let portrait = Landscape(grid: SceneGrid(height: 422, header: 110))
-  scene.season = .winter
-  scene.conditions = .init(kind: .cloud, cloud: 90)
-  var afternoon = scene.makeDay().frame(at: 14)
-  var edges = Set<[Int]>()
-  for depth in [-24.0, -12, 0, 12, 24] {
-    afternoon.depthDrift = depth
-    let sky = portrait.render(afternoon).sky
-    let edge = (0..<276).map { x in
-      (0..<portrait.grid.shore).first { y in sky[y * 276 + x] } ?? portrait.grid.shore
+  func edge(_ cover: Double, drift: Double = 0, depth: Double = 0) -> [Int] {
+    let night = Frame(
+      moment: Moment(scene: 0, night: true), phase: 0,
+      weather: Blend(clear: 1 - cover, cloud: cover), frozen: false,
+      drift: drift, depthDrift: depth)
+    let sky = portrait.render(night).sky
+    return (0..<276).map { x in
+      (0..<portrait.skyline(at: x)).first { y in sky[y * 276 + x] }!
     }
-    precondition(edge.allSatisfy { $0 >= portrait.grid.header })
-    edges.insert(edge)
   }
-  precondition(edges.count > 1)
-  print("Verified METAR weighting, layers, fallback, expiry, sky labels and breaks in the clouds")
+  let mostly = edge(0.90)
+  precondition(mostly.allSatisfy { $0 >= portrait.grid.header })
+  precondition(zip(edge(0.75), mostly).allSatisfy(<))
+  precondition(zip(mostly, edge(1)).allSatisfy(<))
+  for cover in [0.55, 0.75, 0.90] {
+    let still = edge(cover)
+    precondition(Set(still).count > 1)
+    for depth in [-48.0, 24.0] {
+      precondition(edge(cover, depth: depth) == still)
+      // The lowest layer travels half a source pixel per unit of drift.
+      let right = edge(cover, drift: 16, depth: depth)
+      let left = edge(cover, drift: -16, depth: depth)
+      precondition(right.dropFirst(8) == still.dropLast(8))
+      precondition(left.dropLast(8) == still.dropFirst(8))
+    }
+  }
+  print("Verified METAR weighting, layers, fallback, expiry, sky labels and cloud drift")
 }
 
 func checkForecast(_ path: String) throws {

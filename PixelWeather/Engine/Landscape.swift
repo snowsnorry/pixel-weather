@@ -265,10 +265,9 @@ struct Landscape {
         tone[i] = Double(Float(o))
       }
     }
-    let breaks = ease(0.42, 0.65, sto) * ease(0, 0.05, w.clear)
     let shadows = clouds(
       f, &tone, &open, mat, l[8], lx, sto, night, murk, sun: sun, moon: moon, halo: halo,
-      breaks: breaks, skyOnly: skyOnly)
+      skyOnly: skyOnly)
     if let shadows {
       for y in 0..<rows {
         let row = shadows.row(at: unit(y))
@@ -350,6 +349,7 @@ struct Landscape {
     }
     for disk in disks { tone[disk.index] = disk.tone }
     // Keep a patch of open sky blue even when the terrain is under a grey cloud deck.
+    let breaks = ease(0.42, 0.65, sto) * ease(0, 0.05, w.clear)
     let skyColors = breaks > 0
       ? art.palette(moment: f.moment, weather: Blend(clear: 1), night: night, ice: false).colors
       : rgb
@@ -438,7 +438,7 @@ extension Landscape {
   private func clouds(
     _ f: Frame, _ t: inout [Double], _ open: inout [Bool], _ mat: [UInt8], _ cloud: Double, _ lx: Double,
     _ sto: Double, _ night: Double, _ murk: Double, sun: SkyDisk, moon: SkyDisk, halo: Double,
-    breaks: Double, skyOnly: Bool
+    skyOnly: Bool
   ) -> CloudShadow? {
     let rows = open.count / 276
     let h = f.moment.scene
@@ -530,32 +530,26 @@ extension Landscape {
     }
     shadows?.softenEdges()
     guard sto > 0.01 else { return shadows }
-    // Let clear sky reach up from the horizon. Lift the lower deck at its
-    // thinnest points and the middle deck half as far, keeping the top intact.
-    let maxLift = 17 * breaks * ease(0, 0.12, f.weather.clear)
-    var lift = [Double](repeating: 0, count: 276)
+    // Each layer carries its uneven outline with the crosswind. Wind along
+    // the viewing axis moves only the shading inside the cloud.
     for layer in 0..<3 {
       let k = Double(layer)
       let bot = mix(-18 - k * 4, [45, 32, 18][layer] * Double(grid.shore) / 142, sto)
       let dark = [1.0, 0.62, 0.22][layer] + f.weather.snow * 0.35 * (1 - night)
       let offset = h * (3 + k * 3) - f.drift * (0.25 + k * 0.1)
-      let depth = f.depthDrift * (0.08 + k * 0.025)
-      // Move the shading at the same slow pace as the broad contours.
-      let contourDepth = depth * 0.25
+      let textureDepth = f.depthDrift * (0.08 + k * 0.025) * 0.25
       for x in 0..<276 {
         let u = unit(x) + offset
         let q = u / [7.2, 10.5, 14][layer] + k * 1.7
         let belly = sqrt(abs(sin(q + sin(q * 0.37) * 1.2))) * (3 + k * 1.2)
-        let profile = noise(u / 20, 2 + k + contourDepth)
-        if layer == 0 { lift[x] = maxLift * ease(0.6, 0.05, profile) }
         let bottom =
-          bot - lift[x] * (1 - 0.5 * k) + belly + (profile - 0.5) * 12
-          + (noise(u / 1.8, 8 + k + depth) - 0.5) * 1.6
+          bot + belly + (noise(u / 20, 2 + k) - 0.5) * 12
+          + (noise(u / 1.8, 8 + k) - 0.5) * 1.6
         for y in 0..<min(rows, max(0, Int(ceil(bottom * 2)))) where skyOnly || mat[y * 276 + x] == 0
         {
           let i = y * 276 + x
           let v = unit(y)
-          let o = dark + (fbm(u / 10, v / 4 + k * 5 + contourDepth) - 0.45) * 0.75
+          let o = dark + (fbm(u / 10, v / 4 + k * 5 + textureDepth) - 0.45) * 0.75
             + ease(9, 0, bottom - v) * 0.62
           open[i] = false
           t[i] = Double(Float(mix(t[i], o, ease(0, 0.3, sto) * (1 - 0.7 * night))))
